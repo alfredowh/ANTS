@@ -22,9 +22,20 @@ perturbation.json (every key optional):
      "contacts":  {"path": "run/contacts.jsonl"},
      "ablate":    {"bodies": ["wine_rack"]},
      "ontop":     {"rule": "area", "min_fraction": 0.5},
-     "planner":   {"mode": "curobo-sam3", "exclude_radius_m": 0.12}
+     "planner":   {"mode": "curobo-sam3", "exclude_radius_m": 0.12},
+     "monitor_cameras": {"dir": "run/monitor", "cameras": ["agentview", "robot0_robotview"],
+                         "every": 10, "width": 256, "height": 256,
+                         "add": {"overhead": {"slot": "galleryview", "pos": [0.15, 0.45, 1.45],
+                                              "target": [-0.12, 0.04, 0.95], "fovy": 50}}}
                {"mode": "curobo-sam31", ...} routes robot/bowl masks through the
                Meta Model API sam-3.1 (needs META_API_KEY; box approximation)}
+
+"monitor_cameras" (read-only sensors for a runtime monitor; rendering never steps the physics, so
+the episode is unchanged) renders every listed camera after reset and every `every` env steps:
+RGB as JPEG and metric depth as uint16 millimetre PNG in `dir`, one `frames.jsonl` line per render
+(step, sim time, files) and `cameras.json` (intrinsics, extrinsics, image size) per camera. "add"
+repoints an unused scene camera (`slot`) to a new view (`pos`, look-at `target`, `fovy`) under a new
+name; the program never sees these cameras (they are not in its observation).
 
 "ablate" switches off all collisions of every geom whose body name contains one of the strings
 (counterfactual: would the run still stall without that object?). Diagnosis only.
@@ -801,6 +812,12 @@ class PerturbedEnv:
         self._contact_path: Path | None = None
         self._contact_step = 0
         self._dump_at = 0
+        self._mon = spec.get("monitor_cameras") or None
+        self._mon_step = 0
+        if self._mon:
+            self._mon_dir = Path(self._mon["dir"]).resolve()
+            self._mon_dir.mkdir(parents=True, exist_ok=True)
+            (self._mon_dir / "frames.jsonl").write_text("", encoding="utf-8")
         if (spec.get("contacts") or {}).get("path"):
             self._contact_path = Path(spec["contacts"]["path"]).resolve()
             self._dump_at = int(spec["contacts"].get("dump_at_step", 6))
@@ -873,6 +890,66 @@ class PerturbedEnv:
                 best[key] = min(best.get(key, max_m), d)
         return [{"a": a, "b": b, "dist": round(v, 5)} for (a, b), v in sorted(best.items())]
 
+    def _mon_slot(self, name: str) -> str:
+        add = self._mon.get("add") or {}
+        return add[name]["slot"] if name in add else name
+
+    def _mon_place(self) -> None:
+        """Repoint the `add` cameras (after every reset: a rebuilt scene restores the XML pose)."""
+        import mujoco
+
+        model = self.sim.model
+        for spec in (self._mon.get("add") or {}).values():
+            cid = model.camera_name2id(spec["slot"])
+            pos = np.asarray(spec["pos"], dtype=float)
+            fwd = np.asarray(spec["target"], dtype=float) - pos
+            fwd /= np.linalg.norm(fwd)
+            z = -fwd  # a MuJoCo camera looks along its -z axis, y up
+            x = np.cross([0.0, 0.0, 1.0], z)
+            x /= np.linalg.norm(x)
+            y = np.cross(z, x)
+            quat = np.zeros(4)
+            mujoco.mju_mat2Quat(quat, np.stack([x, y, z], axis=1).flatten())
+            model.cam_pos[cid] = pos
+            model.cam_quat[cid] = quat
+            model.cam_fovy[cid] = float(spec.get("fovy", model.cam_fovy[cid]))
+        self.sim.forward()
+
+    def _mon_render(self, first: bool = False) -> None:
+        import io
+
+        from PIL import Image
+        from robosuite.utils import camera_utils as cu
+
+        w, h = int(self._mon.get("width", 256)), int(self._mon.get("height", 256))
+        files = {}
+        calib = {}
+        for name in self._mon.get("cameras", []):
+            slot = self._mon_slot(name)
+            rgb, depth = self.sim.render(width=w, height=h, camera_name=slot, depth=True)
+            rgb, depth = rgb[::-1], depth[::-1]
+            metres = cu.get_real_depth_map(self.sim, depth)
+            stem = f"{self._mon_step:05d}_{name}"
+            buf = io.BytesIO()
+            Image.fromarray(rgb).save(buf, format="JPEG", quality=90)
+            (self._mon_dir / f"{stem}.jpg").write_bytes(buf.getvalue())
+            mm = np.clip(np.asarray(metres).squeeze() * 1000.0, 0, 65535).astype(np.uint16)
+            Image.fromarray(mm).save(self._mon_dir / f"{stem}_depth.png")
+            files[name] = stem
+            if first:
+                calib[name] = {
+                    "slot": slot,
+                    "width": w,
+                    "height": h,
+                    "intrinsics": cu.get_camera_intrinsic_matrix(self.sim, slot, h, w).tolist(),
+                    "extrinsics": cu.get_camera_extrinsic_matrix(self.sim, slot).tolist(),
+                }
+        if first:
+            (self._mon_dir / "cameras.json").write_text(json.dumps(calib, indent=1), "utf-8")
+        line = {"step": self._mon_step, "t": round(float(self.sim.data.time), 4), "files": files}
+        with (self._mon_dir / "frames.jsonl").open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(line) + "\n")
+
     def _scene_path(self, suffix: str) -> Path:
         return self._contact_path.with_name(self._contact_path.stem + suffix)
 
@@ -912,6 +989,11 @@ class PerturbedEnv:
             self._applied["scaled_bounding_radius_m"] = self._radii(list(scale))
         self._apply_scene()
         self._queue.clear()
+        if self._mon:
+            self._mon_place()
+            self._mon_step = 0
+            (self._mon_dir / "frames.jsonl").write_text("", encoding="utf-8")
+            self._mon_render(first=True)
         if self._contact_path is not None:
             self._contact_step = 0
             self._dump_scene(self._scene_path("_scene_reset.json"))
@@ -1022,6 +1104,10 @@ class PerturbedEnv:
         result = self._inner.step(action)
         if self._contact_path is not None:
             self._log_contacts()
+        if self._mon:
+            self._mon_step += 1
+            if self._mon_step % int(self._mon.get("every", 10)) == 0:
+                self._mon_render()
         return result
 
 
