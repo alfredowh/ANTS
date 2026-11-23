@@ -1,6 +1,6 @@
 # ANTS run book: every command and every flag
 
-Generated from `docs/runbook/commands.json` on 2026-11-01 by `uv run python -m ants.evalkit.runbook build`. Do not edit by hand; edit the JSON.
+Generated from `docs/runbook/commands.json` on 2026-11-22 by `uv run python -m ants.evalkit.runbook build`. Do not edit by hand; edit the JSON.
 
 Run from the ANTS repo root unless the command starts with `cd`. Services must be up (`setup` section) before any simulation. Commands marked **paid** spend Muse tokens: check `--token-budget` first. GitHub and VS Code show a copy button on every code block.
 
@@ -1733,4 +1733,530 @@ Generate:
 
 ```bash
 uv run --with numpy python dev/demo_video/sfx.py
+```
+
+## Humanoid simulator setup (DexMimicGen, GR1 with hands)
+
+*built, replay logged; video of seed 4 rendered.* Does a LIBERO-like MuJoCo humanoid with dexterous hands run here, and can a hurobo hand demo drive it?
+
+- Docs: `docs/architecture.md` · run dir: `data/humanoid_replay/{sweep01,reobs01,video_s4}`
+- Inputs: uv; GPU with EGL; network to github.com
+- Outputs: sims/.venv-dexmimicgen; data/humanoid_smoke/*.png
+- Result so far: 2026-11-21, RTX A5500 laptop. Smoke: TwoArmPouring, TwoArmCoffee (GR1FixedLowerBody) and TwoArmCanSortRandom (GR1ArmsOnly) build and step headless; action size 24; build+reset 17-20 s; 37-52 ms per step with two cameras. MuJoCo 3.17 fails at reset, 3.3.0 works. Replay of hurobo clip 233859 on the GR1 (bowl onto pad, --grasp-side right --slow 3, seeds 0-5): open-loop 0/6 at carry tilt 0, 25, 40 and 55 deg (sweep01, 0/24); the bowl reaches the pad every time but lands 6.8-11.1 cm from its centre. With --reobserve-after-grasp (one look at the bowl in the hand, sim state as perfect perception): 5/6 (reobs01), 2.7-5.0 cm from the centre; seed 5 lands tilted. The measured in-hand slip is systematic: 5.9-8.4 cm along -x on every seed. Same tool on more seeds (skillwatch session, data/skillwatch/humanoid_replay): re-observe 47/60 on seeds 0-59, open loop 0/30 on seeds 0-29. Video: data/humanoid_replay/video_s4 (seed 4, re-observe, 2.67 cm; replay.mp4 front/side/close-up, side_by_side.mp4 human clip | front | close-up).
+
+### `humanoid.setup`: Install the humanoid simulator (DexMimicGen) in its own venv
+
+One-time setup, about 3 minutes. Python 3.10 because DexMimicGen pins numpy 1.23 and numba 0.56. MuJoCo must be pinned to 3.3.0: with 3.17 the GR1 reset fails on an assertion in robosuite's get_joint_qpos_addr. sims/ is local only (listed in .git/info/exclude). If git fails with 'Could not resolve proxy', the corporate proxy in ~/.gitconfig is unreachable: add -c http.proxy= -c https.proxy= after git.
+
+```bash
+ANTS repo root && mkdir -p sims && cd sims && git clone --depth 1 -b v1.5.2 https://github.com/ARISE-Initiative/robosuite.git && git clone --depth 1 https://github.com/NVlabs/dexmimicgen.git && uv venv --python 3.10 .venv-dexmimicgen && VIRTUAL_ENV=$PWD/.venv-dexmimicgen uv pip install -e ./robosuite -e ./dexmimicgen "mujoco==3.3.0"
+```
+
+Fresh install:
+
+```bash
+mkdir -p sims && cd sims && git clone --depth 1 -b v1.5.2 https://github.com/ARISE-Initiative/robosuite.git && git clone --depth 1 https://github.com/NVlabs/dexmimicgen.git && uv venv --python 3.10 .venv-dexmimicgen && VIRTUAL_ENV=$PWD/.venv-dexmimicgen uv pip install -e ./robosuite -e ./dexmimicgen "mujoco==3.3.0"
+```
+
+### `humanoid.smoke`: Humanoid simulator smoke test (GR1 frames and step time)
+
+Output folder is the one positional argument (default data/humanoid_smoke). Builds TwoArmPouring, TwoArmCoffee and TwoArmCanSortRandom with the GR1 humanoid and dexterous hands headless (EGL), steps each 100 times with zero actions, saves frames and prints action size, build time, step time and the success check. No model, no tokens. About 1.5 minutes.
+
+```bash
+ANTS repo root && MUJOCO_GL=egl sims/.venv-dexmimicgen/bin/python tools/dexmimicgen_smoke.py data/humanoid_smoke
+```
+
+Default:
+
+```bash
+MUJOCO_GL=egl sims/.venv-dexmimicgen/bin/python tools/dexmimicgen_smoke.py data/humanoid_smoke
+```
+
+### `humanoid.replay`: Replay a hurobo demo on the GR1 humanoid (bowl onto pad)
+
+Maps the hurobo hand path (TCP, aperture, grasp/release frames, bowl and plate poses) onto the GR1 right hand in DexMimicGen's TwoArmPouring scene and drives it with robosuite's whole-body IK (mink): frame map demo (x, y) -> sim (y, -x); object-relative offsets (bowl at the grasp, pad at the place); fixed C-grip on the rim (hurobo has no hand orientation); place at the path's low point because hurobo's release frame fires mid-air (about 26 cm above the plate for 233859). Success = bowl touching the pad, upright, within 6 cm of its centre. No model, no tokens. About 70 s without video, 3 min with.
+
+```bash
+ANTS repo root && MUJOCO_GL=egl sims/.venv-dexmimicgen/bin/python tools/hurobo_to_gr1.py data/hurobo_e1/demos_marker_0.06/20261016_233859.npz \
+    --out data/humanoid_replay/233859 \
+    --grasp-side right \
+    --slow 3
+```
+
+| Flag | Default | On | Meaning |
+|---|---|---|---|
+| `--out` | `data/humanoid_replay/233859` | yes | Run folder: replay.mp4, side_by_side.mp4, steps.jsonl, summary.json. |
+| `--grasp-side` | `right` | yes | Rim side to grasp. demo = where the person grasped (far right rim for 233859: at the GR1's reach limit, hand pushes the bowl over). right = the bowl's right side, right-hand friendly. Choices: right, demo. |
+| `--slow` | `3` | yes | Control steps per demo frame at 20 Hz (3 = replay at one third of human speed so the IK keeps up). |
+| `--seed` | `0` | no | Scene placement seed. The tool patches DexMimicGen's unseeded placement samplers so a seed reproduces the scene exactly. |
+| `--grasp-depth` | `0.02` | no | Grip point below the bowl rim (m). |
+| `--carry-tilt` | `0` | no | Open-loop wrist roll about the rim tangent during the carry (deg). Did not help in sweep01. |
+| `--reobserve-after-grasp` |  | no | One measurement of the bowl in the hand after closing (sim state = perfect perception), then the carry is shifted so the bowl lands on the pad. Off = pure open-loop replay. |
+| `--no-video` |  | no | Skip rendering (about 2x faster); logs and summary only. |
+
+Open-loop replay with videos:
+
+```bash
+MUJOCO_GL=egl sims/.venv-dexmimicgen/bin/python tools/hurobo_to_gr1.py data/hurobo_e1/demos_marker_0.06/20261016_233859.npz --grasp-side right --slow 3 --out data/humanoid_replay/233859_right
+```
+
+With one re-observation after the grasp:
+
+```bash
+MUJOCO_GL=egl sims/.venv-dexmimicgen/bin/python tools/hurobo_to_gr1.py data/hurobo_e1/demos_marker_0.06/20261016_233859.npz --grasp-side right --slow 3 --reobserve-after-grasp --out data/humanoid_replay/233859_reobs
+```
+
+## G1 humanoid: pretrained walking check and deterministic station-to-station walk
+
+*RL walking check logged; deterministic station walk prototype logged.* Does a pretrained humanoid walking policy run here in plain MuJoCo, and how well does it track commands and take pushes?
+
+- Docs: `docs/architecture.md` · run dir: `data/g1_walk/{check01,seed1..3,push50..300}, data/g1_stations/walk02`
+- Inputs: uv; network to github.com and pytorch.org
+- Outputs: sims/.venv-g1; data/g1_walk/
+- Result so far: 2026-11-21, CPU, about 19 s per 24 s run. Unitree motion.pt on g1_12dof (legs only, no arms or hands): no fall in check01 or start-noise seeds 1-3 (6.0 m walked each). Velocity tracking, mean of each segment's second half (check01): 0.48 for 0.5 m/s, 0.76 for 0.8 m/s, yaw 0.43 for 0.5 rad/s, side 0.22 for 0.3 m/s, back -0.26 for -0.3 m/s; standing drift under 0.04 m/s. Lateral push 0.2 s at t = 8 s while walking 0.8 m/s: 50 N and 100 N recover, 150, 200 and 300 N fall (at 8.4-8.9 s). Not in our robosuite humanoid scene; a separate plain-MuJoCo setup. Deterministic station walk (g1.stations, 2026-11-22, walk02): G1 29-DoF + Dex3, 54 footsteps, 39.3 s, arrives 2.7 mm from station B, IK error 0, upper-body PD tracking within 0.05 rad, no robot-table contact, box on table A untouched; legs and base kinematic (no balance), arms and hands physical; byte-identical rerun.
+
+### `g1.setup`: Install Unitree's G1 walking policy and a MuJoCo venv
+
+One-time setup, about 3 minutes (unitree_rl_gym commit 276801e, 2025-07-25). Only torch, mujoco, pyyaml and imageio are needed; legged_gym and Isaac Gym are not installed. uv resolved torch 2.5.1+cu124 from PyPI despite the CPU index; it runs on CPU either way. If git fails with 'Could not resolve proxy', add -c http.proxy= -c https.proxy= after git. mink 0.0.13 and daqp are for tools/g1_stations.py (whole-body IK).
+
+```bash
+ANTS repo root && mkdir -p sims && cd sims && git clone --depth 1 https://github.com/unitreerobotics/unitree_rl_gym.git && uv venv --python 3.10 .venv-g1 && VIRTUAL_ENV=$PWD/.venv-g1 uv pip install --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple "torch==2.5.1" "mujoco==3.3.0" pyyaml numpy imageio imageio-ffmpeg mink daqp
+```
+
+Fresh install:
+
+```bash
+mkdir -p sims && cd sims && git clone --depth 1 https://github.com/unitreerobotics/unitree_rl_gym.git && uv venv --python 3.10 .venv-g1 && VIRTUAL_ENV=$PWD/.venv-g1 uv pip install --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple "torch==2.5.1" "mujoco==3.3.0" pyyaml numpy imageio imageio-ffmpeg mink daqp
+```
+
+### `g1.walk`: G1 walking check: pretrained motion.pt in MuJoCo, headless
+
+Runs Unitree's pretrained G1 walking policy exactly like their deploy_mujoco.py (PD at 500 Hz, policy at 50 Hz) through a 24 s command schedule: stand, 0.5 and 0.8 m/s forward, turn at 0.5 rad/s, 0.3 m/s sideways, 0.3 m/s backward, stop. Logs per-segment velocity tracking and falls (pelvis below 0.5 m). CPU, about 20 s. No model tokens.
+
+```bash
+ANTS repo root && MUJOCO_GL=egl sims/.venv-g1/bin/python tools/g1_walk_mujoco.py \
+    --out data/g1_walk/check01
+```
+
+| Flag | Default | On | Meaning |
+|---|---|---|---|
+| `--out` | `data/g1_walk/check01` | yes | Run folder: walk.mp4, steps.jsonl, summary.json. |
+| `--seed` | `0` | no | Initial leg-joint noise seed (sigma 0.03 rad); 0 = no noise. |
+| `--push` | `100` | no | Lateral push on the pelvis in N at t = 8 s for 0.2 s (during the 0.8 m/s segment); 0 = none. |
+| `--no-video` |  | no | Skip rendering (no EGL needed). |
+
+Default with video:
+
+```bash
+MUJOCO_GL=egl sims/.venv-g1/bin/python tools/g1_walk_mujoco.py --out data/g1_walk/check01
+```
+
+Push test:
+
+```bash
+MUJOCO_GL=egl sims/.venv-g1/bin/python tools/g1_walk_mujoco.py --out data/g1_walk/push100 --push 100 --no-video
+```
+
+### `g1.stations`: G1 walks station A to station B (deterministic gait, no learning)
+
+Visual-first humanoid showcase prototype. One MuJoCo room with two stations (table A with a box, table B with a bin) and the Unitree G1 29-DoF with Dex3 hands. Route: step back from A, detour around tables (inflated footprints), approach B, face, step in. Footsteps -> pelvis and swing-foot trajectories -> mink whole-body IK. Base and legs are kinematic (written from IK, cannot fall, balance not simulated); waist, arms and hands are PD-controlled physics, so contact with tables and objects stays physical. Fully deterministic (two runs give byte-identical steps.jsonl). CPU, about 75 s with video. Needs mink and daqp in sims/.venv-g1.
+
+```bash
+ANTS repo root && MUJOCO_GL=egl sims/.venv-g1/bin/python tools/g1_stations.py \
+    --out data/g1_stations/walk02
+```
+
+| Flag | Default | On | Meaning |
+|---|---|---|---|
+| `--out` | `data/g1_stations/walk02` | yes | Run folder: walk.mp4 (tracking view, 720p 25 fps), overview.png, steps.jsonl, summary.json. |
+| `--no-video` |  | no | Skip rendering (no EGL needed). |
+
+Default with video:
+
+```bash
+MUJOCO_GL=egl sims/.venv-g1/bin/python tools/g1_stations.py --out data/g1_stations/walk02
+```
+
+## G1 humanoid showcase: SmolVLA from human videos, behavior tree, scene2twin recovery, monitor
+
+*done (overnight 2026-11-22).* Can one sim cover walk + manipulate with code and VLA skills in a behavior tree, recover from failures via a camera twin, and be monitored at deployment?
+
+- Docs: `docs/humanoid/g1-cell.md` · run dir: `data/g1_vla, data/g1_bt, data/g1_monitor, data/g1_deploy, data/g1_report`
+- Inputs: hurobo e1 demos; GPU
+- Outputs: data/g1_vla/train/*/checkpoints; data/g1_bt/showcase_vla_hd; data/g1_monitor/*; data/g1_deploy/*/summary.json; data/g1_report/report_data.json
+- Result so far: SmolVLA (10-D TCP space, 292 episodes retargeted from 15 human clips): 16/20 held-out layouts. Full behavior tree, 20 held-out layouts per cell, 0 false 'done' after the known-radius twin fit + 3 cm check: code 20/20 nominal, slip 20/20 (twin or reset), bump 19/20; VLA nominal 19/20, slip + twin code 20/20, slip + recovery VLA 18/20, slip + reset VLA 15/20. Monitor: code 58/58 caught, 1/32 false alarms; VLA v1 4/21, v2 7/21 (3/39 false alarms): trajectory envelopes suit programs, not VLAs. Report artifact https://claude.ai/artifact/BwQ9sZEVpdBk6o1nh8awdH
+
+### `g1.vla_setup`: Install the G1 + SmolVLA venv (LeRobot 0.4.4)
+
+One-time, about 5 minutes, 8.3 GB (torch 2.10 cu128 runs on driver 560). Hosts tools/g1/* (station, experts, VLA, behavior tree, twin, monitor).
+
+```bash
+ANTS repo root && cd sims && uv venv --python 3.10 .venv-lerobot && VIRTUAL_ENV=$PWD/.venv-lerobot uv pip install "lerobot[smolvla]" "mujoco==3.3.0" mink daqp imageio imageio-ffmpeg py_trees
+```
+
+Fresh install:
+
+```bash
+cd sims && uv venv --python 3.10 .venv-lerobot && VIRTUAL_ENV=$PWD/.venv-lerobot uv pip install "lerobot[smolvla]" "mujoco==3.3.0" mink daqp imageio imageio-ffmpeg py_trees
+```
+
+### `g1.collect`: Collect G1 bowl-to-plate episodes (human-demo retargeting, code policy, recovery)
+
+10 Hz Cartesian TCP actions (pos + rot6d + closure), head + wrist camera 256x256. Legs kinematic, grasp assist (weld). CPU, about 11 minutes for 300 episodes with video.
+
+```bash
+ANTS repo root && MUJOCO_GL=egl sims/.venv-lerobot/bin/python -m tools.g1.collect \
+    --expert human \
+    --clips data/hurobo_e1/demos_marker_0.06 \
+    --seeds 0-19 \
+    --out data/g1_vla/train_human \
+    --workers 14
+```
+
+| Flag | Default | On | Meaning |
+|---|---|---|---|
+| `--expert` | `human` | yes | human: retarget hurobo human-video demos (object-relative, path x0.6); code: scripted program; code_recovery: program from post-failure layouts and random arm starts. Choices: human, code, code_recovery. |
+| `--clips` | `data/hurobo_e1/demos_marker_0.06` | yes | Folder of hurobo demo .npz (human expert). 10 of 25 are skipped as unusable (logged). |
+| `--seeds` | `0-19` | yes | Layout seeds. Training 0-19; held-out evaluation uses 1000+, monitor calibration 2000+, monitor test 3000+. |
+| `--out` | `data/g1_vla/train_human` | yes | Raw episode folder (npz + head/wrist mp4 + episodes.jsonl + summary.json). |
+| `--workers` | `14` | yes | Parallel processes (each MuJoCo + EGL). |
+| `--no-video` |  | no | Skip cameras (test runs). |
+
+Human-demo training set (300 episodes):
+
+```bash
+MUJOCO_GL=egl sims/.venv-lerobot/bin/python -m tools.g1.collect --expert human --seeds 0-19 --out data/g1_vla/train_human --workers 14
+```
+
+Recovery set:
+
+```bash
+MUJOCO_GL=egl sims/.venv-lerobot/bin/python -m tools.g1.collect --expert code_recovery --seeds 0-199 --out data/g1_vla/train_recovery --workers 14
+```
+
+### `g1.to_lerobot`: Convert G1 episodes to a LeRobot dataset (sharded, then merged)
+
+H.264 streaming encoding (AV1 default was ~3 h for 292 episodes); 6 shards in parallel then aggregate_datasets.
+
+```bash
+ANTS repo root && MUJOCO_GL=egl sims/.venv-lerobot/bin/python -m tools.g1.to_lerobot \
+    --raw data/g1_vla/train_human \
+    --out data/g1_vla/lerobot_shards/s0 \
+    --repo-id local/g1_bowl_plate_tcp_0 \
+    --shard 0/6
+```
+
+| Flag | Default | On | Meaning |
+|---|---|---|---|
+| `--raw` | `data/g1_vla/train_human` | yes | Raw episode folder(s); successful episodes only. |
+| `--out` | `data/g1_vla/lerobot_shards/s0` | yes | Dataset root. |
+| `--repo-id` | `local/g1_bowl_plate_tcp_0` | yes | Local repo id. |
+| `--shard` | `0/6` | yes | i/n: every n-th kept episode (run n in parallel). |
+| `--merge` | `` | no | Shard roots to merge into --out. |
+
+Shard 0 of 6:
+
+```bash
+sims/.venv-lerobot/bin/python -m tools.g1.to_lerobot --raw data/g1_vla/train_human --out data/g1_vla/lerobot_shards/s0 --repo-id local/g1_bowl_plate_tcp_0 --shard 0/6
+```
+
+Merge:
+
+```bash
+sims/.venv-lerobot/bin/python -m tools.g1.to_lerobot --out data/g1_vla/lerobot_human --repo-id local/g1_bowl_plate_tcp --merge data/g1_vla/lerobot_shards/s0 data/g1_vla/lerobot_shards/s1 data/g1_vla/lerobot_shards/s2 data/g1_vla/lerobot_shards/s3 data/g1_vla/lerobot_shards/s4 data/g1_vla/lerobot_shards/s5
+```
+
+### `g1.train`: Fine-tune SmolVLA on the G1 dataset (GPU)
+
+Fine-tunes lerobot/smolvla_base (450M) on 10-D TCP actions. Base expects camera1..3 + 6-D state: head/wrist renamed, one empty camera, state/action padded to 32. GPU about 8-10 GB. Not the ANTS generator (nothing trained there); this is the VLA baseline leaf.
+
+```bash
+ANTS repo root && sims/.venv-lerobot/bin/lerobot-train --policy.path=lerobot/smolvla_base --dataset.repo_id=local/g1_bowl_plate_tcp --dataset.root=data/g1_vla/lerobot_human --rename_map='{"observation.images.head": "observation.images.camera1", "observation.images.wrist": "observation.images.camera2"}' --policy.empty_cameras=1 --policy.push_to_hub=false --batch_size=32 --steps=15000 --save_freq=5000 --wandb.enable=false --output_dir=data/g1_vla/train/smolvla_human
+```
+
+Main skill:
+
+```bash
+sims/.venv-lerobot/bin/lerobot-train --policy.path=lerobot/smolvla_base --dataset.repo_id=local/g1_bowl_plate_tcp --dataset.root=data/g1_vla/lerobot_human --rename_map='{"observation.images.head": "observation.images.camera1", "observation.images.wrist": "observation.images.camera2"}' --policy.empty_cameras=1 --policy.push_to_hub=false --batch_size=32 --steps=15000 --save_freq=5000 --wandb.enable=false --output_dir=data/g1_vla/train/smolvla_human
+```
+
+### `g1.eval_vla`: Evaluate a SmolVLA checkpoint on held-out layouts
+
+Success = bowl on plate (xy < 4.5 cm), upright, released, held 10 steps.
+
+```bash
+ANTS repo root && MUJOCO_GL=egl sims/.venv-lerobot/bin/python -m tools.g1.vla \
+    --policy data/g1_vla/train/smolvla_human/checkpoints/last/pretrained_model \
+    --seeds 1000-1029 \
+    --out data/g1_vla/eval/smolvla_human \
+    --max-steps 260 \
+    --videos 6
+```
+
+| Flag | Default | On | Meaning |
+|---|---|---|---|
+| `--policy` | `data/g1_vla/train/smolvla_human/checkpoints/last/pretrained_model` | yes | Checkpoint folder. |
+| `--seeds` | `1000-1029` | yes | Held-out layout seeds (training used 0-19). |
+| `--out` | `data/g1_vla/eval/smolvla_human` | yes | Results (episodes.jsonl, summary.json, seed*.mp4). |
+| `--max-steps` | `260` | yes | Step budget per episode (10 Hz). |
+| `--videos` | `6` | yes | Overview videos for the first N episodes. |
+
+Last checkpoint:
+
+```bash
+MUJOCO_GL=egl sims/.venv-lerobot/bin/python -m tools.g1.vla --policy data/g1_vla/train/smolvla_human/checkpoints/last/pretrained_model --seeds 1000-1029 --out data/g1_vla/eval/smolvla_human
+```
+
+### `g1.bt`: Run the G1 behavior tree (walk, skill, twin recovery, escalate, walk back)
+
+py_trees runtime, one tick = 0.1 s. Check nodes use the camera twin (perceived), truth only logged. Twin: rendered RGB-D + sim masks (SAM 3 stand-in) + D435 noise, circle fit on the bowl rim, plate from the survey memory when occluded.
+
+```bash
+ANTS repo root && MUJOCO_GL=egl sims/.venv-lerobot/bin/python -m tools.g1.bt \
+    --main code \
+    --recovery twin_code,reset_code \
+    --seed 1003 \
+    --out data/g1_bt/run
+```
+
+| Flag | Default | On | Meaning |
+|---|---|---|---|
+| `--main` | `code` | yes | Main skill block: code program or SmolVLA. Choices: code, vla. |
+| `--recovery` | `twin_code,reset_code` | yes | Recovery strategies in order: twin_code (program from the camera twin, rehearsed in a twin sim), reset_code / reset_vla (arm to home, roll the skill again), vla_recovery (VLA fine-tuned on recovery episodes). |
+| `--vla` | `` | no | SmolVLA checkpoint for vla leaves. |
+| `--disturb` | `slip@30` | no | Injected failure: slip@STEP (grasp lost) or bump@STEP (bowl pushed). |
+| `--seed` | `1003` | yes | Layout seed (held-out range). |
+| `--monitor` | `` | no | skillwatch model json: monitored main skill aborts on an alarm. |
+| `--out` | `data/g1_bt/run` | yes | Run folder: run.mp4, head.mp4, bt_log.json, tree.xml (BT.CPP v4 / Groot2), tree.json, twin_* snapshots. |
+| `--vla-recovery` | `` | no | Recovery SmolVLA checkpoint (for the vla_recovery strategy). |
+| `--hd` |  | no | 1280 x 720 overview video. |
+| `--no-video` |  | no | Skip rendering. |
+
+Code skill, slip, twin recovery:
+
+```bash
+MUJOCO_GL=egl sims/.venv-lerobot/bin/python -m tools.g1.bt --main code --recovery twin_code,reset_code --disturb slip@30 --seed 1003 --out data/g1_bt/code_slip
+```
+
+Monitored code skill, slip, HD video:
+
+```bash
+MUJOCO_GL=egl sims/.venv-lerobot/bin/python -m tools.g1.bt --main code --recovery twin_code,reset_code --disturb slip@28 --seed 1007 --monitor data/g1_monitor/code/model.json --hd --out data/g1_bt/showcase_code_hd
+```
+
+### `g1.monitor`: skillwatch monitor for G1 skills: fit on nominal runs, score on held-out + injected failures
+
+Uses skillwatch (sibling package, read-only) L2 envelope: per-call features + in-call gripper channel (grasp state as tactile signal). Calls cut at hand close/open commands. score runs each seed nominal, with a slip, and with a bump. The SmolVLA opens and closes its hand a varying number of times, so for the VLA keep only keys seen in at least 20 runs and calibrate on at least 29 runs.
+
+```bash
+ANTS repo root && MUJOCO_GL=egl sims/.venv-lerobot/bin/python -m tools.g1.monitor \
+    cmd fit \
+    --policy code \
+    --seeds 2000-2039 \
+    --alpha 0.1 \
+    --out data/g1_monitor/code
+```
+
+| Flag | Default | On | Meaning |
+|---|---|---|---|
+| `cmd` | `fit` | yes | fit or score (positional). Choices: fit, score. |
+| `--policy` | `code` | yes | code or vla. Choices: code, vla. |
+| `--vla` | `` | no | SmolVLA checkpoint (policy vla). |
+| `--seeds` | `2000-2039` | yes | fit: calibration seeds 2000+; score: test seeds 3000+. |
+| `--alpha` | `0.1` | yes | Conformal false-alarm level. |
+| `--model` | `` | no | score: model.json from fit. |
+| `--min-samples` | `5` | no | fit: drop call keys seen in fewer successful runs (VLA: 20, its gripper cycles vary). |
+| `--reuse` | `` | no | fit: also use the recorded runs/ of earlier fit folders (no re-recording). |
+| `--out` | `data/g1_monitor/code` | yes | Output folder. |
+
+Fit (code policy):
+
+```bash
+MUJOCO_GL=egl sims/.venv-lerobot/bin/python -m tools.g1.monitor fit --policy code --seeds 2000-2039 --alpha 0.1 --out data/g1_monitor/code
+```
+
+Score:
+
+```bash
+MUJOCO_GL=egl sims/.venv-lerobot/bin/python -m tools.g1.monitor score --policy code --model data/g1_monitor/code/model.json --seeds 3000-3029 --out data/g1_monitor/code_score
+```
+
+Fit v2 (VLA): 60 new + 60 reused runs, stable keys only:
+
+```bash
+MUJOCO_GL=egl sims/.venv-lerobot/bin/python -m tools.g1.monitor fit --policy vla --vla data/g1_vla/train/smolvla_human/checkpoints/010000/pretrained_model --seeds 2060-2119 --alpha 0.2 --min-samples 20 --reuse data/g1_monitor/vla --out data/g1_monitor/vla_v2
+```
+
+### `g1.deploy_eval`: Deployment evaluation: main skill x recovery x injected failure (full tree, held-out seeds)
+
+Runs the whole behavior tree per seed without video and reports task success by simulator truth, which check passed, escalations, check false positives and robot time.
+
+```bash
+ANTS repo root && MUJOCO_GL=egl sims/.venv-lerobot/bin/python -m tools.g1.deploy_eval \
+    --main code \
+    --recoveries 'twin_code reset_code' \
+    --disturb slip \
+    --seeds 1000-1019 \
+    --workers 6 \
+    --out data/g1_deploy/code_slip_twin_code
+```
+
+| Flag | Default | On | Meaning |
+|---|---|---|---|
+| `--main` | `code` | yes | code or vla. Choices: code, vla. |
+| `--recoveries` | `twin_code reset_code` | yes | Space-separated recovery strategies, tried in order. |
+| `--disturb` | `slip` | yes | none, slip (grasp lost mid-carry at a random step 24-35) or bump (bowl pushed 3-6 cm before the grasp). Choices: none, slip, bump. |
+| `--vla` | `` | no | Main SmolVLA checkpoint. |
+| `--vla-recovery` | `` | no | Recovery SmolVLA checkpoint. |
+| `--monitor` | `` | no | skillwatch model for the main skill. |
+| `--seeds` | `1000-1019` | yes | Held-out layout seeds. |
+| `--workers` | `6` | yes | Parallel runs (forced to 1 when a VLA is used). |
+| `--out` | `data/g1_deploy/code_slip_twin_code` | yes | Output (rows.jsonl, summary.json, seed*/bt_log.json). |
+
+Code skill, slip, twin recovery:
+
+```bash
+MUJOCO_GL=egl sims/.venv-lerobot/bin/python -m tools.g1.deploy_eval --main code --recoveries twin_code --disturb slip --seeds 1000-1019 --workers 6 --out data/g1_deploy/code_slip_twin_code
+```
+
+### `g1.report`: Collect G1 showcase results into report_data.json + assets
+
+Reads logged runs only (collection, datasets, training logs, VLA evals, monitor, deployment matrix, one showcase run) and writes the JSON + images/videos the report page loads.
+
+```bash
+ANTS repo root && MUJOCO_GL=egl sims/.venv-lerobot/bin/python -m tools.g1.report \
+    --out data/g1_report \
+    --showcase data/g1_bt/showcase
+```
+
+| Flag | Default | On | Meaning |
+|---|---|---|---|
+| `--out` | `data/g1_report` | yes | Output folder. |
+| `--showcase` | `data/g1_bt/showcase` | yes | Behavior-tree run shown in the report. |
+
+Default:
+
+```bash
+sims/.venv-lerobot/bin/python -m tools.g1.report --out data/g1_report --showcase data/g1_bt/showcase_code_hd
+```
+
+## G1 Cell Studio: graphical behavior-tree design and live runs
+
+*built 2026-11-22.* Can a person define task, environment and monitor, compose code/VLA main policies with recoveries and parameterised conditions as blocks, and watch the tree run live? Can the same page build scenes (object placement, obstacles) and inject faults, scheduled or live? Which failure modes does each tree version handle (FMEA-style failure-case catalog)? Can one cell hold two workstations with different tasks (bowl to plate, order picking into a tray, drawer loading) that the user picks in the studio?
+
+- Docs: `docs/humanoid/g1-cell.md` · run dir: `data/g1_studio`
+- Inputs: G1 checkpoints and monitor models from g1_showcase; GPU for SmolVLA blocks
+- Outputs: data/g1_studio/runs/*; data/g1_studio/trees/*.json; data/g1_studio/catalog/*
+- Result so far: Built. Spec runtime matches tools.g1.bt on code + slip (seed 1000: same outcome, 56.2 s, 1.74 cm). Live smoke runs in the studio (seed 1000, one run each, not statistics): code + slip recovered by the twin program; SmolVLA + slip, monitor v2 alarmed 0.6 s after the slip, twin program recovered (1.6 cm); custom tree with ask-a-person answered 'placed by hand'; stop works. Scene builder + faults added 2026-11-22: drag objects/obstacles, slip/push/move faults, live faults; replay via bt_spec --env. It found a false 'done' when the plate is moved (the look leaf trusted its stale plate memory); fixed with a footprint test (47 logged looks: moved >3 cm -> >=26 % of points outside, static -> <=9.4 %); same case then recovers (2.0 cm). Also fixed: fault events never reached the browser log. One live run (bowl moved during the code grasp) knocked the plate and escalated: a real weakness, single run. Failure-case catalog 2026-11-22 (data/g1_studio/catalog/v1_v2, 12 cases x 3 tree versions, 90 runs): code_v1 (old plate memory) 5 false 'done' (F06 3/3, F08 2/3); code_v2 none; smolvla_v2 none. Open: F05 (bowl shoved towards the plate after the survey) escalates on seed 1000 in every tree; 5 false rejects at 2.8-4.4 cm (3 cm check vs 4.5 cm truth); SmolVLA tipped the bowl in F12 (no recovery for a tipped bowl). Workstations 2026-11-22: card 2 picks 1-2 workstations and a task per station (bowl to plate, pack an order, load a drawer; order items selectable); 'Build job tree' loads the default tree. Live studio run pack (workstation 1) + drawer (workstation 2), seed 1000: SUCCESS, both done by truth, 102.3 s robot time. Headless smoke: every task combination SUCCESS once (seeds 1000-1004). Bowl-tree verdicts unchanged after the simulator refactor (F01/F06/F08 rerun = logged table).
+
+### `g1.studio`: G1 Cell Studio: task, environment, monitor, drag-and-drop behavior tree, live run
+
+Local web app (stdlib server, Blockly 10.4.3 from jsdelivr). Left: task, environment (layout seed, start at dock/workstation, pace), scene building (drag bowl, plate and up to 4 box obstacles on the top-down map, bowl yaw; validated) and a fault list (slip, push bowl/plate, move bowl/plate to a point dragged on the map; trigger = step of the first policy block), main policy x recoveries quick builder with logged evidence, monitor models. Centre: Blockly editor built from tools/g1/bt_catalog.py (skills = grouped tool blocks, conditions with parameters, unbuilt items greyed out). Right: live overview + head camera (MJPEG), live faults during a run (slip now, push bowl, push plate, or drag an object on the map), camera-twin map, result, event log. One worker thread owns MuJoCo and the SmolVLA models (cached across runs). Every run is logged to data/g1_studio/runs/<time>_<policy>_<faults>_s<seed>/ (spec.json, env.json with scene and faults, tree.xml, bt_log.json, run.mp4, head.mp4, twin_* snapshots); saved trees go to data/g1_studio/trees/. Prior work behind the design: local dev note docs/dev/humanoid/bt-studio-prior-work.md.
+
+```bash
+ANTS repo root && MUJOCO_GL=egl sims/.venv-lerobot/bin/python -m tools.g1.cell_studio \
+    --port 8800
+```
+
+| Flag | Default | On | Meaning |
+|---|---|---|---|
+| `--port` | `8800` | yes | HTTP port; open http://localhost:PORT (VS Code forwards it over SSH). |
+| `--host` | `127.0.0.1` | no | Bind address (keep local; the page can start robot runs). |
+
+Start the studio:
+
+```bash
+MUJOCO_GL=egl sims/.venv-lerobot/bin/python -m tools.g1.cell_studio --port 8800
+```
+
+### `g1.bt_spec`: Run a studio behavior-tree spec headless (same runtime as the studio)
+
+Builds py_trees from the JSON spec (format in tools/g1/bt_catalog.py) with leaves reusing tools/g1/bt.py. Parity check 2026-11-22: deliver_code + slip@30, seed 1000 gives the same result as tools.g1.bt --main code --recovery twin_code,reset_code (SUCCESS, 56.2 s robot time, bowl 1.74 cm from the plate centre). Scene + faults (2026-11-22): an env JSON with 'scene' (bowl_xy, plate_xy, bowl_yaw_deg, obstacles) and 'faults' (slip | push | move, object, at) reruns a studio run headless. Plate moved mid-carry (scene_plate_move_code_v3): SUCCESS, 2.0 cm after the look-leaf footprint fix (before the fix: false 'done', bowl 10 cm off). Workstation tasks (2026-11-22): a cell of up to two workstations (second table 1.6 m to the robot's left), each with bowl_to_plate, pack_order (pick the ordered boxes into a kitting tray) or load_drawer (open a cabinet drawer, put the part in, close it). Pack and drawer steps are code programs on the head-camera estimate (tools/g1/tasks.py). Smoke runs, one run each, held-out seeds 1000-1004, robot from the dock: all six cells tried (pack+drawer, bowl+pack, drawer+bowl, pack+bowl, bowl+drawer, pack alone, drawer alone) ended SUCCESS and done by truth; pack+drawer 102 s robot time.
+
+```bash
+ANTS repo root && MUJOCO_GL=egl sims/.venv-lerobot/bin/python -m tools.g1.bt_spec \
+    --template deliver_code \
+    --seed 1000 \
+    --out data/g1_studio/cli
+```
+
+| Flag | Default | On | Meaning |
+|---|---|---|---|
+| `--spec` | `` | no | Tree spec JSON (the 'spec' field of a tree saved in the studio, or bt_log's spec.json). |
+| `--template` | `deliver_code` | yes | Catalog template when no --spec is given. job_* templates carry their own cell (two workstations with tasks) and pass it to the run. Choices: deliver_code, deliver_smolvla, go_to_workstation, job_bowl_pack, job_bowl_drawer, job_pack_drawer. |
+| `--seed` | `1000` | yes | Layout seed (held-out range 1000+). |
+| `--disturb` | `slip@30` | no | Injected failure for the first policy block: slip@STEP or bump@STEP. |
+| `--start` | `dock` | no | Where the robot starts. Choices: dock, workstation. |
+| `--cell` | `` | no | Workstation tasks in visiting order, comma-separated: bowl_to_plate, pack_order, load_drawer (at most 2, each once). Without --spec it builds the default job tree for that cell (walk, task with retries, ask a person, dock). |
+| `--monitor-code` | `` | no | Monitor model for code policy blocks marked monitored. |
+| `--monitor-smolvla` | `` | no | Monitor model for SmolVLA policy blocks marked monitored. |
+| `--vla` | `data/g1_vla/train/smolvla_human/checkpoints/010000/pretrained_model` | no | Main SmolVLA checkpoint. |
+| `--vla-recovery` | `data/g1_vla/train/smolvla_recovery/checkpoints/last/pretrained_model` | no | Recovery SmolVLA checkpoint. |
+| `--env` | `` | no | Env JSON (a studio run's env.json: seed, start, scene, faults, monitors); replaces --seed/--disturb/--start/--monitor-*. Live faults are logged in bt_log.json but not replayed. |
+| `--no-video` |  | no | Skip rendering and videos. |
+| `--out` | `data/g1_studio/cli` | yes | Run folder (spec.json, env.json, tree.xml, tree.json, bt_log.json, videos, twin_* snapshots). |
+
+Parity check against tools.g1.bt (code, slip):
+
+```bash
+MUJOCO_GL=egl sims/.venv-lerobot/bin/python -m tools.g1.bt_spec --template deliver_code --disturb slip@30 --seed 1000 --no-video --out data/g1_studio/parity_spec_code_slip
+```
+
+A tree saved in the studio:
+
+```bash
+MUJOCO_GL=egl sims/.venv-lerobot/bin/python -m tools.g1.bt_spec --spec data/g1_studio/trees/my_tree.spec.json --seed 1003 --out data/g1_studio/cli_my_tree
+```
+
+Replay a studio run headless (same tree, scene, faults):
+
+```bash
+MUJOCO_GL=egl sims/.venv-lerobot/bin/python -m tools.g1.bt_spec --spec data/g1_studio/runs/<run>/spec.json --env data/g1_studio/runs/<run>/env.json --no-video --out data/g1_studio/replay_<run>
+```
+
+Plate moved mid-carry, edited scene with an obstacle:
+
+```bash
+MUJOCO_GL=egl sims/.venv-lerobot/bin/python -m tools.g1.bt_spec --template deliver_code --env ENV.json --no-video --out data/g1_studio/scene_plate_move_code_v3
+```
+
+Two workstations: pack an order, then load a drawer:
+
+```bash
+MUJOCO_GL=egl sims/.venv-lerobot/bin/python -m tools.g1.bt_spec --template job_pack_drawer --seed 1000 --start dock --out data/g1_studio/cli_job_pack_drawer
+```
+
+Any cell from the command line (bowl at station 1, drawer at station 2):
+
+```bash
+MUJOCO_GL=egl sims/.venv-lerobot/bin/python -m tools.g1.bt_spec --cell bowl_to_plate,load_drawer --seed 1002 --no-video --out data/g1_studio/cli_bowl_drawer
+```
+
+### `g1.failure_catalog`: Run the G1 failure-case catalog (FMEA-style) against tree versions
+
+Each case (failure mode, cause, effect, detection, reaction, origin) is run on held-out seeds 1000-1002 (scene cases once on seed 1000) with the studio runtime, headless, robot starting at the workstation. Verdict per run, worst first: false_done (tree said done, truth not), error, escalated, false_reject, recovered, main. The studio's 'Failure cases' card shows the newest results.json and loads a case + tree into the editor. No model tokens.
+
+```bash
+ANTS repo root && MUJOCO_GL=egl sims/.venv-lerobot/bin/python -m tools.g1.failure_catalog \
+    --trees 'code_v1 code_v2 smolvla_v2' \
+    --out data/g1_studio/catalog/run
+```
+
+| Flag | Default | On | Meaning |
+|---|---|---|---|
+| `--trees` | `code_v1 code_v2 smolvla_v2` | yes | Tree versions from tools/g1/failure_cases.py TREES: code_v1 (look trusts the plate memory, before the fix), code_v2 (plate footprint test), smolvla_v2. |
+| `--cases` | `` | no | Case ids to run (default: all, F01-F12). Each case is a scene + faults in tools/g1/failure_cases.py. |
+| `--workers` | `4` | no | Parallel runs for code trees; SmolVLA trees always run one at a time (GPU). |
+| `--out` | `data/g1_studio/catalog/run` | yes | Output folder: rows.jsonl, results.json (case x tree cells), catalog.md, one studio-format run folder per cell. Re-running with the same --out resumes (skips logged cells). |
+
+Full catalog, three tree versions:
+
+```bash
+MUJOCO_GL=egl sims/.venv-lerobot/bin/python -m tools.g1.failure_catalog --trees code_v1 code_v2 smolvla_v2 --workers 4 --out data/g1_studio/catalog/v1_v2
+```
+
+Smoke test: plate pushed mid-carry, before vs after the fix:
+
+```bash
+MUJOCO_GL=egl sims/.venv-lerobot/bin/python -m tools.g1.failure_catalog --trees code_v1 code_v2 --cases F06 F07 --out data/g1_studio/catalog/smoke
 ```

@@ -376,3 +376,93 @@ ANTS repo root && uv run python dev/demo_video/record_repair.py
 ANTS repo root && uv run python dev/demo_video/record_console.py \
     <takes> 'prompt deploy'
 ```
+
+## Humanoid simulator setup (DexMimicGen, GR1 with hands)
+
+Does a LIBERO-like MuJoCo humanoid with dexterous hands run here, and can a hurobo hand demo drive it? Details: `docs/architecture.md`.
+
+**Install the humanoid simulator (DexMimicGen) in its own venv**
+
+```bash
+ANTS repo root && mkdir -p sims && cd sims && git clone --depth 1 -b v1.5.2 https://github.com/ARISE-Initiative/robosuite.git && git clone --depth 1 https://github.com/NVlabs/dexmimicgen.git && uv venv --python 3.10 .venv-dexmimicgen && VIRTUAL_ENV=$PWD/.venv-dexmimicgen uv pip install -e ./robosuite -e ./dexmimicgen "mujoco==3.3.0"
+```
+
+**Humanoid simulator smoke test (GR1 frames and step time)**
+
+```bash
+ANTS repo root && MUJOCO_GL=egl sims/.venv-dexmimicgen/bin/python tools/dexmimicgen_smoke.py data/humanoid_smoke
+```
+
+**Replay a hurobo demo on the GR1 humanoid (bowl onto pad)**
+
+```bash
+ANTS repo root && MUJOCO_GL=egl sims/.venv-dexmimicgen/bin/python tools/hurobo_to_gr1.py data/hurobo_e1/demos_marker_0.06/20261016_233859.npz \
+    --out data/humanoid_replay/233859 \
+    --grasp-side right \
+    --slow 3
+```
+
+## G1 humanoid: pretrained walking check and deterministic station-to-station walk
+
+Does a pretrained humanoid walking policy run here in plain MuJoCo, and how well does it track commands and take pushes? Details: `docs/architecture.md`.
+
+**Install Unitree's G1 walking policy and a MuJoCo venv**
+
+```bash
+ANTS repo root && mkdir -p sims && cd sims && git clone --depth 1 https://github.com/unitreerobotics/unitree_rl_gym.git && uv venv --python 3.10 .venv-g1 && VIRTUAL_ENV=$PWD/.venv-g1 uv pip install --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple "torch==2.5.1" "mujoco==3.3.0" pyyaml numpy imageio imageio-ffmpeg mink daqp
+```
+
+**G1 walking check: pretrained motion.pt in MuJoCo, headless**
+
+```bash
+ANTS repo root && MUJOCO_GL=egl sims/.venv-g1/bin/python tools/g1_walk_mujoco.py \
+    --out data/g1_walk/check01
+```
+
+**G1 walks station A to station B (deterministic gait, no learning)**
+
+```bash
+ANTS repo root && MUJOCO_GL=egl sims/.venv-g1/bin/python tools/g1_stations.py \
+    --out data/g1_stations/walk02
+```
+
+## G1 humanoid showcase: SmolVLA from human videos, behavior tree, scene2twin recovery, monitor
+
+Can one sim cover walk + manipulate with code and VLA skills in a behavior tree, recover from failures via a camera twin, and be monitored at deployment? Details: `docs/humanoid/g1-cell.md`.
+
+**Install the G1 + SmolVLA venv (LeRobot 0.4.4)**
+
+```bash
+ANTS repo root && cd sims && uv venv --python 3.10 .venv-lerobot && VIRTUAL_ENV=$PWD/.venv-lerobot uv pip install "lerobot[smolvla]" "mujoco==3.3.0" mink daqp imageio imageio-ffmpeg py_trees
+```
+
+**Collect G1 bowl-to-plate episodes (human-demo retargeting, code policy, recovery)**
+
+```bash
+ANTS repo root && MUJOCO_GL=egl sims/.venv-lerobot/bin/python -m tools.g1.collect \
+    --expert human \
+    --clips data/hurobo_e1/demos_marker_0.06 \
+    --seeds 0-19 \
+    --out data/g1_vla/train_human \
+    --workers 14
+```
+
+## G1 Cell Studio: graphical behavior-tree design and live runs
+
+Can a person define task, environment and monitor, compose code/VLA main policies with recoveries and parameterised conditions as blocks, and watch the tree run live? Can the same page build scenes (object placement, obstacles) and inject faults, scheduled or live? Which failure modes does each tree version handle (FMEA-style failure-case catalog)? Can one cell hold two workstations with different tasks (bowl to plate, order picking into a tray, drawer loading) that the user picks in the studio? Details: `docs/humanoid/g1-cell.md`.
+
+**G1 Cell Studio: task, environment, monitor, drag-and-drop behavior tree, live run**
+
+```bash
+ANTS repo root && MUJOCO_GL=egl sims/.venv-lerobot/bin/python -m tools.g1.cell_studio \
+    --port 8800
+```
+
+**Run a studio behavior-tree spec headless (same runtime as the studio)**
+
+```bash
+ANTS repo root && MUJOCO_GL=egl sims/.venv-lerobot/bin/python -m tools.g1.bt_spec \
+    --template deliver_code \
+    --seed 1000 \
+    --out data/g1_studio/cli
+```

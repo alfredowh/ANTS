@@ -1,6 +1,6 @@
 {
  "version": 1,
- "updated": "2026-11-01",
+ "updated": "2026-11-22",
  "artifact_url": "https://claude.ai/artifact/AimCCqfBF2ooHEqZwiFVMS",
  "about": "Single source of truth for every command that runs an ANTS experiment or tool. Edit this file, then run `uv run python -m ants.evalkit.runbook build` to regenerate docs/runbook.html, docs/runbook/commands-full.md, docs/synthesizer/experiment-commands.md.",
  "repo_url": "https://github.com/alfredowh/ANTS/blob/synthesizer/",
@@ -29,6 +29,21 @@
    "label": "shell",
    "where": "see command",
    "prefix": ""
+  },
+  "dexmimicgen": {
+   "label": "DexMimicGen humanoid python (separate uv venv)",
+   "where": "ANTS repo root (not inside sims/)",
+   "prefix": "MUJOCO_GL=egl sims/.venv-dexmimicgen/bin/python"
+  },
+  "g1": {
+   "label": "Unitree G1 walking python (separate uv venv)",
+   "where": "ANTS repo root",
+   "prefix": "MUJOCO_GL=egl sims/.venv-g1/bin/python"
+  },
+  "g1vla": {
+   "label": "G1 + LeRobot/SmolVLA python (separate uv venv)",
+   "where": "ANTS repo root",
+   "prefix": "MUJOCO_GL=egl sims/.venv-lerobot/bin/python"
   }
  },
  "modules": [
@@ -335,6 +350,50 @@
     "radar documents"
    ],
    "doc": ".claude/skills/robot-research-radar/SKILL.md"
+  },
+  {
+   "id": "dexmimicgen",
+   "name": "DexMimicGen humanoid sim (external, local)",
+   "group": "simulation",
+   "path": "sims/dexmimicgen",
+   "role": "Candidate lightweight humanoid simulator: NVIDIA DexMimicGen tasks on robosuite 1.5.2 + MuJoCo 3.3.0, Fourier GR1 with dexterous hands (fixed lower body). Separate venv so LIBERO keeps robosuite 1.4. Not wired into ANTS yet (no ProgramBackend).",
+   "in": [
+    "task name",
+    "robot (GR1FixedLowerBody, GR1ArmsOnly)"
+   ],
+   "out": [
+    "camera frames",
+    "task success check"
+   ],
+   "doc": "docs/architecture.md"
+  },
+  {
+   "id": "unitree_rl_gym",
+   "name": "Unitree RL Gym (external, local)",
+   "group": "simulation",
+   "path": "sims/unitree_rl_gym",
+   "role": "Unitree's G1 locomotion repo; used only for its pretrained walking policy deploy/pre_train/g1/motion.pt (12-DoF legs) and the G1 MuJoCo models. Frozen policy, nothing trained. Not wired into ANTS.",
+   "in": [
+    "velocity command (vx, vy, yaw rate)"
+   ],
+   "out": [
+    "leg joint targets at 50 Hz"
+   ],
+   "doc": "docs/architecture.md"
+  },
+  {
+   "id": "lerobot",
+   "name": "LeRobot 0.4.4 + SmolVLA (external, local venv)",
+   "group": "simulation",
+   "path": "sims/.venv-lerobot",
+   "role": "Dataset format, SmolVLA fine-tuning and inference for the G1 VLA skill; also hosts the G1 station (mujoco 3.3.0, mink, daqp, py_trees).",
+   "in": [
+    "LeRobot dataset"
+   ],
+   "out": [
+    "SmolVLA checkpoint"
+   ],
+   "doc": "docs/architecture.md"
   }
  ],
  "flow": [
@@ -965,6 +1024,124 @@
     "captions.srt, narration.md"
    ],
    "result": "v1 rough cut 3:12 (film_rough.mp4); v2 4K with animated result, gate loop, flows, no captions (film_v2_4k.mp4); v3 4K dynamic: beat-synced cuts, 3D windows, whips, inserts, music with drop, sparse sfx (film_v3_4k.mp4). Music and voice-only stems for v2 and v3."
+  },
+  {
+   "id": "humanoid_sim",
+   "title": "Humanoid simulator setup (DexMimicGen, GR1 with hands)",
+   "status": "built, replay logged; video of seed 4 rendered",
+   "kind": "setup",
+   "question": "Does a LIBERO-like MuJoCo humanoid with dexterous hands run here, and can a hurobo hand demo drive it?",
+   "doc": "docs/architecture.md",
+   "run_dir": "data/humanoid_replay/{sweep01,reobs01,video_s4}",
+   "modules": [
+    "dexmimicgen",
+    "hurobo"
+   ],
+   "commands": [
+    "humanoid.setup",
+    "humanoid.smoke",
+    "humanoid.replay"
+   ],
+   "inputs": [
+    "uv",
+    "GPU with EGL",
+    "network to github.com"
+   ],
+   "outputs": [
+    "sims/.venv-dexmimicgen",
+    "data/humanoid_smoke/*.png"
+   ],
+   "result": "2026-11-21, RTX A5500 laptop. Smoke: TwoArmPouring, TwoArmCoffee (GR1FixedLowerBody) and TwoArmCanSortRandom (GR1ArmsOnly) build and step headless; action size 24; build+reset 17-20 s; 37-52 ms per step with two cameras. MuJoCo 3.17 fails at reset, 3.3.0 works. Replay of hurobo clip 233859 on the GR1 (bowl onto pad, --grasp-side right --slow 3, seeds 0-5): open-loop 0/6 at carry tilt 0, 25, 40 and 55 deg (sweep01, 0/24); the bowl reaches the pad every time but lands 6.8-11.1 cm from its centre. With --reobserve-after-grasp (one look at the bowl in the hand, sim state as perfect perception): 5/6 (reobs01), 2.7-5.0 cm from the centre; seed 5 lands tilted. The measured in-hand slip is systematic: 5.9-8.4 cm along -x on every seed. Same tool on more seeds (skillwatch session, data/skillwatch/humanoid_replay): re-observe 47/60 on seeds 0-59, open loop 0/30 on seeds 0-29. Video: data/humanoid_replay/video_s4 (seed 4, re-observe, 2.67 cm; replay.mp4 front/side/close-up, side_by_side.mp4 human clip | front | close-up)."
+  },
+  {
+   "id": "g1_walk",
+   "title": "G1 humanoid: pretrained walking check and deterministic station-to-station walk",
+   "status": "RL walking check logged; deterministic station walk prototype logged",
+   "kind": "setup",
+   "question": "Does a pretrained humanoid walking policy run here in plain MuJoCo, and how well does it track commands and take pushes?",
+   "doc": "docs/architecture.md",
+   "run_dir": "data/g1_walk/{check01,seed1..3,push50..300}, data/g1_stations/walk02",
+   "modules": [
+    "unitree_rl_gym"
+   ],
+   "commands": [
+    "g1.setup",
+    "g1.walk",
+    "g1.stations"
+   ],
+   "inputs": [
+    "uv",
+    "network to github.com and pytorch.org"
+   ],
+   "outputs": [
+    "sims/.venv-g1",
+    "data/g1_walk/"
+   ],
+   "result": "2026-11-21, CPU, about 19 s per 24 s run. Unitree motion.pt on g1_12dof (legs only, no arms or hands): no fall in check01 or start-noise seeds 1-3 (6.0 m walked each). Velocity tracking, mean of each segment's second half (check01): 0.48 for 0.5 m/s, 0.76 for 0.8 m/s, yaw 0.43 for 0.5 rad/s, side 0.22 for 0.3 m/s, back -0.26 for -0.3 m/s; standing drift under 0.04 m/s. Lateral push 0.2 s at t = 8 s while walking 0.8 m/s: 50 N and 100 N recover, 150, 200 and 300 N fall (at 8.4-8.9 s). Not in our robosuite humanoid scene; a separate plain-MuJoCo setup. Deterministic station walk (g1.stations, 2026-11-22, walk02): G1 29-DoF + Dex3, 54 footsteps, 39.3 s, arrives 2.7 mm from station B, IK error 0, upper-body PD tracking within 0.05 rad, no robot-table contact, box on table A untouched; legs and base kinematic (no balance), arms and hands physical; byte-identical rerun."
+  },
+  {
+   "id": "g1_showcase",
+   "title": "G1 humanoid showcase: SmolVLA from human videos, behavior tree, scene2twin recovery, monitor",
+   "status": "done (overnight 2026-11-22)",
+   "kind": "experiment",
+   "question": "Can one sim cover walk + manipulate with code and VLA skills in a behavior tree, recover from failures via a camera twin, and be monitored at deployment?",
+   "doc": "docs/humanoid/g1-cell.md",
+   "run_dir": "data/g1_vla, data/g1_bt, data/g1_monitor, data/g1_deploy, data/g1_report",
+   "modules": [
+    "lerobot",
+    "unitree_rl_gym"
+   ],
+   "commands": [
+    "g1.vla_setup",
+    "g1.collect",
+    "g1.to_lerobot",
+    "g1.train",
+    "g1.eval_vla",
+    "g1.bt",
+    "g1.monitor",
+    "g1.deploy_eval",
+    "g1.report"
+   ],
+   "inputs": [
+    "hurobo e1 demos",
+    "GPU"
+   ],
+   "outputs": [
+    "data/g1_vla/train/*/checkpoints",
+    "data/g1_bt/showcase_vla_hd",
+    "data/g1_monitor/*",
+    "data/g1_deploy/*/summary.json",
+    "data/g1_report/report_data.json"
+   ],
+   "result": "SmolVLA (10-D TCP space, 292 episodes retargeted from 15 human clips): 16/20 held-out layouts. Full behavior tree, 20 held-out layouts per cell, 0 false 'done' after the known-radius twin fit + 3 cm check: code 20/20 nominal, slip 20/20 (twin or reset), bump 19/20; VLA nominal 19/20, slip + twin code 20/20, slip + recovery VLA 18/20, slip + reset VLA 15/20. Monitor: code 58/58 caught, 1/32 false alarms; VLA v1 4/21, v2 7/21 (3/39 false alarms): trajectory envelopes suit programs, not VLAs. Report artifact https://claude.ai/artifact/BwQ9sZEVpdBk6o1nh8awdH"
+  },
+  {
+   "id": "g1_studio",
+   "title": "G1 Cell Studio: graphical behavior-tree design and live runs",
+   "status": "built 2026-11-22",
+   "kind": "tool",
+   "question": "Can a person define task, environment and monitor, compose code/VLA main policies with recoveries and parameterised conditions as blocks, and watch the tree run live? Can the same page build scenes (object placement, obstacles) and inject faults, scheduled or live? Which failure modes does each tree version handle (FMEA-style failure-case catalog)? Can one cell hold two workstations with different tasks (bowl to plate, order picking into a tray, drawer loading) that the user picks in the studio?",
+   "doc": "docs/humanoid/g1-cell.md",
+   "run_dir": "data/g1_studio",
+   "modules": [
+    "lerobot",
+    "unitree_rl_gym"
+   ],
+   "commands": [
+    "g1.studio",
+    "g1.bt_spec",
+    "g1.failure_catalog"
+   ],
+   "inputs": [
+    "G1 checkpoints and monitor models from g1_showcase",
+    "GPU for SmolVLA blocks"
+   ],
+   "outputs": [
+    "data/g1_studio/runs/*",
+    "data/g1_studio/trees/*.json",
+    "data/g1_studio/catalog/*"
+   ],
+   "result": "Built. Spec runtime matches tools.g1.bt on code + slip (seed 1000: same outcome, 56.2 s, 1.74 cm). Live smoke runs in the studio (seed 1000, one run each, not statistics): code + slip recovered by the twin program; SmolVLA + slip, monitor v2 alarmed 0.6 s after the slip, twin program recovered (1.6 cm); custom tree with ask-a-person answered 'placed by hand'; stop works. Scene builder + faults added 2026-11-22: drag objects/obstacles, slip/push/move faults, live faults; replay via bt_spec --env. It found a false 'done' when the plate is moved (the look leaf trusted its stale plate memory); fixed with a footprint test (47 logged looks: moved >3 cm -> >=26 % of points outside, static -> <=9.4 %); same case then recovers (2.0 cm). Also fixed: fault events never reached the browser log. One live run (bowl moved during the code grasp) knocked the plate and escalated: a real weakness, single run. Failure-case catalog 2026-11-22 (data/g1_studio/catalog/v1_v2, 12 cases x 3 tree versions, 90 runs): code_v1 (old plate memory) 5 false 'done' (F06 3/3, F08 2/3); code_v2 none; smolvla_v2 none. Open: F05 (bowl shoved towards the plate after the survey) escalates on seed 1000 in every tree; 5 false rejects at 2.8-4.4 cm (3 cm check vs 4.5 cm truth); SmolVLA tipped the bowl in F12 (no recovery for a tipped bowl). Workstations 2026-11-22: card 2 picks 1-2 workstations and a task per station (bowl to plate, pack an order, load a drawer; order items selectable); 'Build job tree' loads the default tree. Live studio run pack (workstation 1) + drawer (workstation 2), seed 1000: SUCCESS, both done by truth, 102.3 s robot time. Headless smoke: every task combination SUCCESS once (seeds 1000-1004). Bowl-tree verdicts unchanged after the simulator refactor (F01/F06/F08 rerun = logged table)."
   }
  ],
  "commands": [
@@ -4626,6 +4803,1167 @@
    ],
    "paid": false,
    "minutes": 1
+  },
+  {
+   "id": "humanoid.setup",
+   "title": "Install the humanoid simulator (DexMimicGen) in its own venv",
+   "group": "setup",
+   "runner": "shell",
+   "where": "ANTS repo root",
+   "base": "mkdir -p sims && cd sims && git clone --depth 1 -b v1.5.2 https://github.com/ARISE-Initiative/robosuite.git && git clone --depth 1 https://github.com/NVlabs/dexmimicgen.git && uv venv --python 3.10 .venv-dexmimicgen && VIRTUAL_ENV=$PWD/.venv-dexmimicgen uv pip install -e ./robosuite -e ./dexmimicgen \"mujoco==3.3.0\"",
+   "args": [],
+   "description": "One-time setup, about 3 minutes. Python 3.10 because DexMimicGen pins numpy 1.23 and numba 0.56. MuJoCo must be pinned to 3.3.0: with 3.17 the GR1 reset fails on an assertion in robosuite's get_joint_qpos_addr. sims/ is local only (listed in .git/info/exclude). If git fails with 'Could not resolve proxy', the corporate proxy in ~/.gitconfig is unreachable: add -c http.proxy= -c https.proxy= after git.",
+   "examples": [
+    {
+     "title": "Fresh install",
+     "cmd": "mkdir -p sims && cd sims && git clone --depth 1 -b v1.5.2 https://github.com/ARISE-Initiative/robosuite.git && git clone --depth 1 https://github.com/NVlabs/dexmimicgen.git && uv venv --python 3.10 .venv-dexmimicgen && VIRTUAL_ENV=$PWD/.venv-dexmimicgen uv pip install -e ./robosuite -e ./dexmimicgen \"mujoco==3.3.0\"",
+     "note": "Add 'echo /sims >> .git/info/exclude' once so git ignores the checkouts."
+    }
+   ],
+   "modules": [
+    "dexmimicgen"
+   ],
+   "in": [],
+   "out": [
+    "sims/robosuite",
+    "sims/dexmimicgen",
+    "sims/.venv-dexmimicgen"
+   ],
+   "paid": false,
+   "minutes": 3
+  },
+  {
+   "id": "humanoid.smoke",
+   "title": "Humanoid simulator smoke test (GR1 frames and step time)",
+   "group": "setup",
+   "runner": "dexmimicgen",
+   "where": "ANTS repo root",
+   "base": "tools/dexmimicgen_smoke.py data/humanoid_smoke",
+   "args": [],
+   "description": "Output folder is the one positional argument (default data/humanoid_smoke). Builds TwoArmPouring, TwoArmCoffee and TwoArmCanSortRandom with the GR1 humanoid and dexterous hands headless (EGL), steps each 100 times with zero actions, saves frames and prints action size, build time, step time and the success check. No model, no tokens. About 1.5 minutes.",
+   "examples": [
+    {
+     "title": "Default",
+     "cmd": "MUJOCO_GL=egl sims/.venv-dexmimicgen/bin/python tools/dexmimicgen_smoke.py data/humanoid_smoke",
+     "note": ""
+    }
+   ],
+   "modules": [
+    "dexmimicgen"
+   ],
+   "in": [],
+   "out": [
+    "data/humanoid_smoke/*.png"
+   ],
+   "paid": false,
+   "minutes": 2
+  },
+  {
+   "id": "humanoid.replay",
+   "title": "Replay a hurobo demo on the GR1 humanoid (bowl onto pad)",
+   "group": "setup",
+   "runner": "dexmimicgen",
+   "where": "ANTS repo root",
+   "base": "tools/hurobo_to_gr1.py data/hurobo_e1/demos_marker_0.06/20261016_233859.npz",
+   "args": [
+    {
+     "flag": "--out",
+     "value": "data/humanoid_replay/233859",
+     "kind": "value",
+     "on": true,
+     "desc": "Run folder: replay.mp4, side_by_side.mp4, steps.jsonl, summary.json."
+    },
+    {
+     "flag": "--grasp-side",
+     "value": "right",
+     "kind": "value",
+     "on": true,
+     "choices": [
+      "right",
+      "demo"
+     ],
+     "desc": "Rim side to grasp. demo = where the person grasped (far right rim for 233859: at the GR1's reach limit, hand pushes the bowl over). right = the bowl's right side, right-hand friendly."
+    },
+    {
+     "flag": "--slow",
+     "value": "3",
+     "kind": "value",
+     "on": true,
+     "desc": "Control steps per demo frame at 20 Hz (3 = replay at one third of human speed so the IK keeps up)."
+    },
+    {
+     "flag": "--seed",
+     "value": "0",
+     "kind": "value",
+     "on": false,
+     "desc": "Scene placement seed. The tool patches DexMimicGen's unseeded placement samplers so a seed reproduces the scene exactly."
+    },
+    {
+     "flag": "--grasp-depth",
+     "value": "0.02",
+     "kind": "value",
+     "on": false,
+     "desc": "Grip point below the bowl rim (m)."
+    },
+    {
+     "flag": "--carry-tilt",
+     "value": "0",
+     "kind": "value",
+     "on": false,
+     "desc": "Open-loop wrist roll about the rim tangent during the carry (deg). Did not help in sweep01."
+    },
+    {
+     "flag": "--reobserve-after-grasp",
+     "kind": "switch",
+     "on": false,
+     "desc": "One measurement of the bowl in the hand after closing (sim state = perfect perception), then the carry is shifted so the bowl lands on the pad. Off = pure open-loop replay."
+    },
+    {
+     "flag": "--no-video",
+     "kind": "switch",
+     "on": false,
+     "desc": "Skip rendering (about 2x faster); logs and summary only."
+    }
+   ],
+   "description": "Maps the hurobo hand path (TCP, aperture, grasp/release frames, bowl and plate poses) onto the GR1 right hand in DexMimicGen's TwoArmPouring scene and drives it with robosuite's whole-body IK (mink): frame map demo (x, y) -> sim (y, -x); object-relative offsets (bowl at the grasp, pad at the place); fixed C-grip on the rim (hurobo has no hand orientation); place at the path's low point because hurobo's release frame fires mid-air (about 26 cm above the plate for 233859). Success = bowl touching the pad, upright, within 6 cm of its centre. No model, no tokens. About 70 s without video, 3 min with.",
+   "examples": [
+    {
+     "title": "Open-loop replay with videos",
+     "cmd": "MUJOCO_GL=egl sims/.venv-dexmimicgen/bin/python tools/hurobo_to_gr1.py data/hurobo_e1/demos_marker_0.06/20261016_233859.npz --grasp-side right --slow 3 --out data/humanoid_replay/233859_right",
+     "note": ""
+    },
+    {
+     "title": "With one re-observation after the grasp",
+     "cmd": "MUJOCO_GL=egl sims/.venv-dexmimicgen/bin/python tools/hurobo_to_gr1.py data/hurobo_e1/demos_marker_0.06/20261016_233859.npz --grasp-side right --slow 3 --reobserve-after-grasp --out data/humanoid_replay/233859_reobs",
+     "note": ""
+    }
+   ],
+   "modules": [
+    "dexmimicgen",
+    "hurobo"
+   ],
+   "in": [
+    "hurobo demo .npz",
+    "source clip (for side_by_side.mp4)"
+   ],
+   "out": [
+    "replay.mp4",
+    "side_by_side.mp4",
+    "steps.jsonl",
+    "summary.json"
+   ],
+   "paid": false,
+   "minutes": 3
+  },
+  {
+   "id": "g1.setup",
+   "title": "Install Unitree's G1 walking policy and a MuJoCo venv",
+   "group": "setup",
+   "runner": "shell",
+   "where": "ANTS repo root",
+   "base": "mkdir -p sims && cd sims && git clone --depth 1 https://github.com/unitreerobotics/unitree_rl_gym.git && uv venv --python 3.10 .venv-g1 && VIRTUAL_ENV=$PWD/.venv-g1 uv pip install --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple \"torch==2.5.1\" \"mujoco==3.3.0\" pyyaml numpy imageio imageio-ffmpeg mink daqp",
+   "args": [],
+   "description": "One-time setup, about 3 minutes (unitree_rl_gym commit 276801e, 2025-07-25). Only torch, mujoco, pyyaml and imageio are needed; legged_gym and Isaac Gym are not installed. uv resolved torch 2.5.1+cu124 from PyPI despite the CPU index; it runs on CPU either way. If git fails with 'Could not resolve proxy', add -c http.proxy= -c https.proxy= after git. mink 0.0.13 and daqp are for tools/g1_stations.py (whole-body IK).",
+   "examples": [
+    {
+     "title": "Fresh install",
+     "cmd": "mkdir -p sims && cd sims && git clone --depth 1 https://github.com/unitreerobotics/unitree_rl_gym.git && uv venv --python 3.10 .venv-g1 && VIRTUAL_ENV=$PWD/.venv-g1 uv pip install --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple \"torch==2.5.1\" \"mujoco==3.3.0\" pyyaml numpy imageio imageio-ffmpeg mink daqp",
+     "note": "sims/ is already in .git/info/exclude."
+    }
+   ],
+   "modules": [
+    "unitree_rl_gym"
+   ],
+   "in": [],
+   "out": [
+    "sims/unitree_rl_gym",
+    "sims/.venv-g1"
+   ],
+   "paid": false,
+   "minutes": 3
+  },
+  {
+   "id": "g1.walk",
+   "title": "G1 walking check: pretrained motion.pt in MuJoCo, headless",
+   "group": "experiment",
+   "runner": "g1",
+   "where": "ANTS repo root",
+   "base": "tools/g1_walk_mujoco.py",
+   "args": [
+    {
+     "flag": "--out",
+     "value": "data/g1_walk/check01",
+     "kind": "value",
+     "on": true,
+     "desc": "Run folder: walk.mp4, steps.jsonl, summary.json."
+    },
+    {
+     "flag": "--seed",
+     "value": "0",
+     "kind": "value",
+     "on": false,
+     "desc": "Initial leg-joint noise seed (sigma 0.03 rad); 0 = no noise."
+    },
+    {
+     "flag": "--push",
+     "value": "100",
+     "kind": "value",
+     "on": false,
+     "desc": "Lateral push on the pelvis in N at t = 8 s for 0.2 s (during the 0.8 m/s segment); 0 = none."
+    },
+    {
+     "flag": "--no-video",
+     "kind": "switch",
+     "on": false,
+     "desc": "Skip rendering (no EGL needed)."
+    }
+   ],
+   "description": "Runs Unitree's pretrained G1 walking policy exactly like their deploy_mujoco.py (PD at 500 Hz, policy at 50 Hz) through a 24 s command schedule: stand, 0.5 and 0.8 m/s forward, turn at 0.5 rad/s, 0.3 m/s sideways, 0.3 m/s backward, stop. Logs per-segment velocity tracking and falls (pelvis below 0.5 m). CPU, about 20 s. No model tokens.",
+   "examples": [
+    {
+     "title": "Default with video",
+     "cmd": "MUJOCO_GL=egl sims/.venv-g1/bin/python tools/g1_walk_mujoco.py --out data/g1_walk/check01",
+     "note": ""
+    },
+    {
+     "title": "Push test",
+     "cmd": "MUJOCO_GL=egl sims/.venv-g1/bin/python tools/g1_walk_mujoco.py --out data/g1_walk/push100 --push 100 --no-video",
+     "note": "100 N survives, 150 N falls."
+    }
+   ],
+   "modules": [
+    "unitree_rl_gym"
+   ],
+   "in": [],
+   "out": [
+    "data/g1_walk/<run>/walk.mp4",
+    "data/g1_walk/<run>/summary.json"
+   ],
+   "paid": false,
+   "minutes": 1
+  },
+  {
+   "id": "g1.stations",
+   "title": "G1 walks station A to station B (deterministic gait, no learning)",
+   "group": "experiment",
+   "runner": "g1",
+   "where": "ANTS repo root",
+   "base": "tools/g1_stations.py",
+   "args": [
+    {
+     "flag": "--out",
+     "value": "data/g1_stations/walk02",
+     "kind": "value",
+     "on": true,
+     "desc": "Run folder: walk.mp4 (tracking view, 720p 25 fps), overview.png, steps.jsonl, summary.json."
+    },
+    {
+     "flag": "--no-video",
+     "kind": "switch",
+     "on": false,
+     "desc": "Skip rendering (no EGL needed)."
+    }
+   ],
+   "description": "Visual-first humanoid showcase prototype. One MuJoCo room with two stations (table A with a box, table B with a bin) and the Unitree G1 29-DoF with Dex3 hands. Route: step back from A, detour around tables (inflated footprints), approach B, face, step in. Footsteps -> pelvis and swing-foot trajectories -> mink whole-body IK. Base and legs are kinematic (written from IK, cannot fall, balance not simulated); waist, arms and hands are PD-controlled physics, so contact with tables and objects stays physical. Fully deterministic (two runs give byte-identical steps.jsonl). CPU, about 75 s with video. Needs mink and daqp in sims/.venv-g1.",
+   "examples": [
+    {
+     "title": "Default with video",
+     "cmd": "MUJOCO_GL=egl sims/.venv-g1/bin/python tools/g1_stations.py --out data/g1_stations/walk02",
+     "note": ""
+    }
+   ],
+   "modules": [
+    "unitree_rl_gym"
+   ],
+   "in": [],
+   "out": [
+    "data/g1_stations/<run>/walk.mp4",
+    "data/g1_stations/<run>/summary.json"
+   ],
+   "paid": false,
+   "minutes": 2
+  },
+  {
+   "id": "g1.vla_setup",
+   "title": "Install the G1 + SmolVLA venv (LeRobot 0.4.4)",
+   "group": "setup",
+   "runner": "shell",
+   "where": "ANTS repo root",
+   "base": "cd sims && uv venv --python 3.10 .venv-lerobot && VIRTUAL_ENV=$PWD/.venv-lerobot uv pip install \"lerobot[smolvla]\" \"mujoco==3.3.0\" mink daqp imageio imageio-ffmpeg py_trees",
+   "args": [],
+   "description": "One-time, about 5 minutes, 8.3 GB (torch 2.10 cu128 runs on driver 560). Hosts tools/g1/* (station, experts, VLA, behavior tree, twin, monitor).",
+   "examples": [
+    {
+     "title": "Fresh install",
+     "cmd": "cd sims && uv venv --python 3.10 .venv-lerobot && VIRTUAL_ENV=$PWD/.venv-lerobot uv pip install \"lerobot[smolvla]\" \"mujoco==3.3.0\" mink daqp imageio imageio-ffmpeg py_trees",
+     "note": ""
+    }
+   ],
+   "modules": [
+    "lerobot"
+   ],
+   "in": [],
+   "out": [
+    "sims/.venv-lerobot"
+   ],
+   "paid": false,
+   "minutes": 5
+  },
+  {
+   "id": "g1.collect",
+   "title": "Collect G1 bowl-to-plate episodes (human-demo retargeting, code policy, recovery)",
+   "group": "experiment",
+   "runner": "g1vla",
+   "where": "ANTS repo root",
+   "base": "-m tools.g1.collect",
+   "args": [
+    {
+     "flag": "--expert",
+     "value": "human",
+     "kind": "value",
+     "on": true,
+     "desc": "human: retarget hurobo human-video demos (object-relative, path x0.6); code: scripted program; code_recovery: program from post-failure layouts and random arm starts.",
+     "choices": [
+      "human",
+      "code",
+      "code_recovery"
+     ]
+    },
+    {
+     "flag": "--clips",
+     "value": "data/hurobo_e1/demos_marker_0.06",
+     "kind": "value",
+     "on": true,
+     "desc": "Folder of hurobo demo .npz (human expert). 10 of 25 are skipped as unusable (logged)."
+    },
+    {
+     "flag": "--seeds",
+     "value": "0-19",
+     "kind": "value",
+     "on": true,
+     "desc": "Layout seeds. Training 0-19; held-out evaluation uses 1000+, monitor calibration 2000+, monitor test 3000+."
+    },
+    {
+     "flag": "--out",
+     "value": "data/g1_vla/train_human",
+     "kind": "value",
+     "on": true,
+     "desc": "Raw episode folder (npz + head/wrist mp4 + episodes.jsonl + summary.json)."
+    },
+    {
+     "flag": "--workers",
+     "value": "14",
+     "kind": "value",
+     "on": true,
+     "desc": "Parallel processes (each MuJoCo + EGL)."
+    },
+    {
+     "flag": "--no-video",
+     "value": "",
+     "kind": "switch",
+     "on": false,
+     "desc": "Skip cameras (test runs)."
+    }
+   ],
+   "description": "10 Hz Cartesian TCP actions (pos + rot6d + closure), head + wrist camera 256x256. Legs kinematic, grasp assist (weld). CPU, about 11 minutes for 300 episodes with video.",
+   "examples": [
+    {
+     "title": "Human-demo training set (300 episodes)",
+     "cmd": "MUJOCO_GL=egl sims/.venv-lerobot/bin/python -m tools.g1.collect --expert human --seeds 0-19 --out data/g1_vla/train_human --workers 14",
+     "note": ""
+    },
+    {
+     "title": "Recovery set",
+     "cmd": "MUJOCO_GL=egl sims/.venv-lerobot/bin/python -m tools.g1.collect --expert code_recovery --seeds 0-199 --out data/g1_vla/train_recovery --workers 14",
+     "note": ""
+    }
+   ],
+   "modules": [
+    "lerobot"
+   ],
+   "in": [],
+   "out": [
+    "data/g1_vla/<run>/"
+   ],
+   "paid": false,
+   "minutes": 12
+  },
+  {
+   "id": "g1.to_lerobot",
+   "title": "Convert G1 episodes to a LeRobot dataset (sharded, then merged)",
+   "group": "experiment",
+   "runner": "g1vla",
+   "where": "ANTS repo root",
+   "base": "-m tools.g1.to_lerobot",
+   "args": [
+    {
+     "flag": "--raw",
+     "value": "data/g1_vla/train_human",
+     "kind": "value",
+     "on": true,
+     "desc": "Raw episode folder(s); successful episodes only."
+    },
+    {
+     "flag": "--out",
+     "value": "data/g1_vla/lerobot_shards/s0",
+     "kind": "value",
+     "on": true,
+     "desc": "Dataset root."
+    },
+    {
+     "flag": "--repo-id",
+     "value": "local/g1_bowl_plate_tcp_0",
+     "kind": "value",
+     "on": true,
+     "desc": "Local repo id."
+    },
+    {
+     "flag": "--shard",
+     "value": "0/6",
+     "kind": "value",
+     "on": true,
+     "desc": "i/n: every n-th kept episode (run n in parallel)."
+    },
+    {
+     "flag": "--merge",
+     "value": "",
+     "kind": "value",
+     "on": false,
+     "desc": "Shard roots to merge into --out."
+    }
+   ],
+   "description": "H.264 streaming encoding (AV1 default was ~3 h for 292 episodes); 6 shards in parallel then aggregate_datasets.",
+   "examples": [
+    {
+     "title": "Shard 0 of 6",
+     "cmd": "sims/.venv-lerobot/bin/python -m tools.g1.to_lerobot --raw data/g1_vla/train_human --out data/g1_vla/lerobot_shards/s0 --repo-id local/g1_bowl_plate_tcp_0 --shard 0/6",
+     "note": "Repeat for 1..5 in parallel."
+    },
+    {
+     "title": "Merge",
+     "cmd": "sims/.venv-lerobot/bin/python -m tools.g1.to_lerobot --out data/g1_vla/lerobot_human --repo-id local/g1_bowl_plate_tcp --merge data/g1_vla/lerobot_shards/s0 data/g1_vla/lerobot_shards/s1 data/g1_vla/lerobot_shards/s2 data/g1_vla/lerobot_shards/s3 data/g1_vla/lerobot_shards/s4 data/g1_vla/lerobot_shards/s5",
+     "note": ""
+    }
+   ],
+   "modules": [
+    "lerobot"
+   ],
+   "in": [],
+   "out": [
+    "data/g1_vla/lerobot_human"
+   ],
+   "paid": false,
+   "minutes": 10
+  },
+  {
+   "id": "g1.train",
+   "title": "Fine-tune SmolVLA on the G1 dataset (GPU)",
+   "group": "experiment",
+   "runner": "shell",
+   "where": "ANTS repo root",
+   "base": "sims/.venv-lerobot/bin/lerobot-train --policy.path=lerobot/smolvla_base --dataset.repo_id=local/g1_bowl_plate_tcp --dataset.root=data/g1_vla/lerobot_human --rename_map='{\"observation.images.head\": \"observation.images.camera1\", \"observation.images.wrist\": \"observation.images.camera2\"}' --policy.empty_cameras=1 --policy.push_to_hub=false --batch_size=32 --steps=15000 --save_freq=5000 --wandb.enable=false --output_dir=data/g1_vla/train/smolvla_human",
+   "args": [],
+   "description": "Fine-tunes lerobot/smolvla_base (450M) on 10-D TCP actions. Base expects camera1..3 + 6-D state: head/wrist renamed, one empty camera, state/action padded to 32. GPU about 8-10 GB. Not the ANTS generator (nothing trained there); this is the VLA baseline leaf.",
+   "examples": [
+    {
+     "title": "Main skill",
+     "cmd": "sims/.venv-lerobot/bin/lerobot-train --policy.path=lerobot/smolvla_base --dataset.repo_id=local/g1_bowl_plate_tcp --dataset.root=data/g1_vla/lerobot_human --rename_map='{\"observation.images.head\": \"observation.images.camera1\", \"observation.images.wrist\": \"observation.images.camera2\"}' --policy.empty_cameras=1 --policy.push_to_hub=false --batch_size=32 --steps=15000 --save_freq=5000 --wandb.enable=false --output_dir=data/g1_vla/train/smolvla_human",
+     "note": "Resume: same command + --resume=true --config_path=<output_dir>/checkpoints/last/pretrained_model/train_config.json"
+    }
+   ],
+   "modules": [
+    "lerobot"
+   ],
+   "in": [],
+   "out": [
+    "data/g1_vla/train/<name>/checkpoints/"
+   ],
+   "paid": false,
+   "minutes": 150
+  },
+  {
+   "id": "g1.eval_vla",
+   "title": "Evaluate a SmolVLA checkpoint on held-out layouts",
+   "group": "experiment",
+   "runner": "g1vla",
+   "where": "ANTS repo root",
+   "base": "-m tools.g1.vla",
+   "args": [
+    {
+     "flag": "--policy",
+     "value": "data/g1_vla/train/smolvla_human/checkpoints/last/pretrained_model",
+     "kind": "value",
+     "on": true,
+     "desc": "Checkpoint folder."
+    },
+    {
+     "flag": "--seeds",
+     "value": "1000-1029",
+     "kind": "value",
+     "on": true,
+     "desc": "Held-out layout seeds (training used 0-19)."
+    },
+    {
+     "flag": "--out",
+     "value": "data/g1_vla/eval/smolvla_human",
+     "kind": "value",
+     "on": true,
+     "desc": "Results (episodes.jsonl, summary.json, seed*.mp4)."
+    },
+    {
+     "flag": "--max-steps",
+     "value": "260",
+     "kind": "value",
+     "on": true,
+     "desc": "Step budget per episode (10 Hz)."
+    },
+    {
+     "flag": "--videos",
+     "value": "6",
+     "kind": "value",
+     "on": true,
+     "desc": "Overview videos for the first N episodes."
+    }
+   ],
+   "description": "Success = bowl on plate (xy < 4.5 cm), upright, released, held 10 steps.",
+   "examples": [
+    {
+     "title": "Last checkpoint",
+     "cmd": "MUJOCO_GL=egl sims/.venv-lerobot/bin/python -m tools.g1.vla --policy data/g1_vla/train/smolvla_human/checkpoints/last/pretrained_model --seeds 1000-1029 --out data/g1_vla/eval/smolvla_human",
+     "note": ""
+    }
+   ],
+   "modules": [
+    "lerobot"
+   ],
+   "in": [],
+   "out": [
+    "data/g1_vla/eval/<name>/"
+   ],
+   "paid": false,
+   "minutes": 20
+  },
+  {
+   "id": "g1.bt",
+   "title": "Run the G1 behavior tree (walk, skill, twin recovery, escalate, walk back)",
+   "group": "experiment",
+   "runner": "g1vla",
+   "where": "ANTS repo root",
+   "base": "-m tools.g1.bt",
+   "args": [
+    {
+     "flag": "--main",
+     "value": "code",
+     "kind": "value",
+     "on": true,
+     "desc": "Main skill block: code program or SmolVLA.",
+     "choices": [
+      "code",
+      "vla"
+     ]
+    },
+    {
+     "flag": "--recovery",
+     "value": "twin_code,reset_code",
+     "kind": "value",
+     "on": true,
+     "desc": "Recovery strategies in order: twin_code (program from the camera twin, rehearsed in a twin sim), reset_code / reset_vla (arm to home, roll the skill again), vla_recovery (VLA fine-tuned on recovery episodes)."
+    },
+    {
+     "flag": "--vla",
+     "value": "",
+     "kind": "value",
+     "on": false,
+     "desc": "SmolVLA checkpoint for vla leaves."
+    },
+    {
+     "flag": "--disturb",
+     "value": "slip@30",
+     "kind": "value",
+     "on": false,
+     "desc": "Injected failure: slip@STEP (grasp lost) or bump@STEP (bowl pushed)."
+    },
+    {
+     "flag": "--seed",
+     "value": "1003",
+     "kind": "value",
+     "on": true,
+     "desc": "Layout seed (held-out range)."
+    },
+    {
+     "flag": "--monitor",
+     "value": "",
+     "kind": "value",
+     "on": false,
+     "desc": "skillwatch model json: monitored main skill aborts on an alarm."
+    },
+    {
+     "flag": "--out",
+     "value": "data/g1_bt/run",
+     "kind": "value",
+     "on": true,
+     "desc": "Run folder: run.mp4, head.mp4, bt_log.json, tree.xml (BT.CPP v4 / Groot2), tree.json, twin_* snapshots."
+    },
+    {
+     "flag": "--vla-recovery",
+     "value": "",
+     "kind": "value",
+     "on": false,
+     "desc": "Recovery SmolVLA checkpoint (for the vla_recovery strategy)."
+    },
+    {
+     "flag": "--hd",
+     "value": "",
+     "kind": "switch",
+     "on": false,
+     "desc": "1280 x 720 overview video."
+    },
+    {
+     "flag": "--no-video",
+     "value": "",
+     "kind": "switch",
+     "on": false,
+     "desc": "Skip rendering."
+    }
+   ],
+   "description": "py_trees runtime, one tick = 0.1 s. Check nodes use the camera twin (perceived), truth only logged. Twin: rendered RGB-D + sim masks (SAM 3 stand-in) + D435 noise, circle fit on the bowl rim, plate from the survey memory when occluded.",
+   "examples": [
+    {
+     "title": "Code skill, slip, twin recovery",
+     "cmd": "MUJOCO_GL=egl sims/.venv-lerobot/bin/python -m tools.g1.bt --main code --recovery twin_code,reset_code --disturb slip@30 --seed 1003 --out data/g1_bt/code_slip",
+     "note": ""
+    },
+    {
+     "title": "Monitored code skill, slip, HD video",
+     "cmd": "MUJOCO_GL=egl sims/.venv-lerobot/bin/python -m tools.g1.bt --main code --recovery twin_code,reset_code --disturb slip@28 --seed 1007 --monitor data/g1_monitor/code/model.json --hd --out data/g1_bt/showcase_code_hd",
+     "note": "Monitor watches only the main skill node."
+    }
+   ],
+   "modules": [
+    "lerobot"
+   ],
+   "in": [],
+   "out": [
+    "data/g1_bt/<run>/"
+   ],
+   "paid": false,
+   "minutes": 2
+  },
+  {
+   "id": "g1.monitor",
+   "title": "skillwatch monitor for G1 skills: fit on nominal runs, score on held-out + injected failures",
+   "group": "experiment",
+   "runner": "g1vla",
+   "where": "ANTS repo root",
+   "base": "-m tools.g1.monitor",
+   "args": [
+    {
+     "flag": "cmd",
+     "value": "fit",
+     "kind": "value",
+     "on": true,
+     "desc": "fit or score (positional).",
+     "choices": [
+      "fit",
+      "score"
+     ]
+    },
+    {
+     "flag": "--policy",
+     "value": "code",
+     "kind": "value",
+     "on": true,
+     "desc": "code or vla.",
+     "choices": [
+      "code",
+      "vla"
+     ]
+    },
+    {
+     "flag": "--vla",
+     "value": "",
+     "kind": "value",
+     "on": false,
+     "desc": "SmolVLA checkpoint (policy vla)."
+    },
+    {
+     "flag": "--seeds",
+     "value": "2000-2039",
+     "kind": "value",
+     "on": true,
+     "desc": "fit: calibration seeds 2000+; score: test seeds 3000+."
+    },
+    {
+     "flag": "--alpha",
+     "value": "0.1",
+     "kind": "value",
+     "on": true,
+     "desc": "Conformal false-alarm level."
+    },
+    {
+     "flag": "--model",
+     "value": "",
+     "kind": "value",
+     "on": false,
+     "desc": "score: model.json from fit."
+    },
+    {
+     "flag": "--min-samples",
+     "value": "5",
+     "kind": "value",
+     "on": false,
+     "desc": "fit: drop call keys seen in fewer successful runs (VLA: 20, its gripper cycles vary)."
+    },
+    {
+     "flag": "--reuse",
+     "value": "",
+     "kind": "value",
+     "on": false,
+     "desc": "fit: also use the recorded runs/ of earlier fit folders (no re-recording)."
+    },
+    {
+     "flag": "--out",
+     "value": "data/g1_monitor/code",
+     "kind": "value",
+     "on": true,
+     "desc": "Output folder."
+    }
+   ],
+   "description": "Uses skillwatch (sibling package, read-only) L2 envelope: per-call features + in-call gripper channel (grasp state as tactile signal). Calls cut at hand close/open commands. score runs each seed nominal, with a slip, and with a bump. The SmolVLA opens and closes its hand a varying number of times, so for the VLA keep only keys seen in at least 20 runs and calibrate on at least 29 runs.",
+   "examples": [
+    {
+     "title": "Fit (code policy)",
+     "cmd": "MUJOCO_GL=egl sims/.venv-lerobot/bin/python -m tools.g1.monitor fit --policy code --seeds 2000-2039 --alpha 0.1 --out data/g1_monitor/code",
+     "note": ""
+    },
+    {
+     "title": "Score",
+     "cmd": "MUJOCO_GL=egl sims/.venv-lerobot/bin/python -m tools.g1.monitor score --policy code --model data/g1_monitor/code/model.json --seeds 3000-3029 --out data/g1_monitor/code_score",
+     "note": ""
+    },
+    {
+     "title": "Fit v2 (VLA): 60 new + 60 reused runs, stable keys only",
+     "cmd": "MUJOCO_GL=egl sims/.venv-lerobot/bin/python -m tools.g1.monitor fit --policy vla --vla data/g1_vla/train/smolvla_human/checkpoints/010000/pretrained_model --seeds 2060-2119 --alpha 0.2 --min-samples 20 --reuse data/g1_monitor/vla --out data/g1_monitor/vla_v2",
+     "note": "v1 (60 runs, min-samples 5) had 23 calibration runs, so its threshold was the largest calibration score."
+    }
+   ],
+   "modules": [
+    "lerobot"
+   ],
+   "in": [],
+   "out": [
+    "data/g1_monitor/<run>/"
+   ],
+   "paid": false,
+   "minutes": 15
+  },
+  {
+   "id": "g1.deploy_eval",
+   "title": "Deployment evaluation: main skill x recovery x injected failure (full tree, held-out seeds)",
+   "group": "experiment",
+   "runner": "g1vla",
+   "where": "ANTS repo root",
+   "base": "-m tools.g1.deploy_eval",
+   "args": [
+    {
+     "flag": "--main",
+     "value": "code",
+     "kind": "value",
+     "on": true,
+     "desc": "code or vla.",
+     "choices": [
+      "code",
+      "vla"
+     ]
+    },
+    {
+     "flag": "--recoveries",
+     "value": "twin_code reset_code",
+     "kind": "value",
+     "on": true,
+     "desc": "Space-separated recovery strategies, tried in order."
+    },
+    {
+     "flag": "--disturb",
+     "value": "slip",
+     "kind": "value",
+     "on": true,
+     "desc": "none, slip (grasp lost mid-carry at a random step 24-35) or bump (bowl pushed 3-6 cm before the grasp).",
+     "choices": [
+      "none",
+      "slip",
+      "bump"
+     ]
+    },
+    {
+     "flag": "--vla",
+     "value": "",
+     "kind": "value",
+     "on": false,
+     "desc": "Main SmolVLA checkpoint."
+    },
+    {
+     "flag": "--vla-recovery",
+     "value": "",
+     "kind": "value",
+     "on": false,
+     "desc": "Recovery SmolVLA checkpoint."
+    },
+    {
+     "flag": "--monitor",
+     "value": "",
+     "kind": "value",
+     "on": false,
+     "desc": "skillwatch model for the main skill."
+    },
+    {
+     "flag": "--seeds",
+     "value": "1000-1019",
+     "kind": "value",
+     "on": true,
+     "desc": "Held-out layout seeds."
+    },
+    {
+     "flag": "--workers",
+     "value": "6",
+     "kind": "value",
+     "on": true,
+     "desc": "Parallel runs (forced to 1 when a VLA is used)."
+    },
+    {
+     "flag": "--out",
+     "value": "data/g1_deploy/code_slip_twin_code",
+     "kind": "value",
+     "on": true,
+     "desc": "Output (rows.jsonl, summary.json, seed*/bt_log.json)."
+    }
+   ],
+   "description": "Runs the whole behavior tree per seed without video and reports task success by simulator truth, which check passed, escalations, check false positives and robot time.",
+   "examples": [
+    {
+     "title": "Code skill, slip, twin recovery",
+     "cmd": "MUJOCO_GL=egl sims/.venv-lerobot/bin/python -m tools.g1.deploy_eval --main code --recoveries twin_code --disturb slip --seeds 1000-1019 --workers 6 --out data/g1_deploy/code_slip_twin_code",
+     "note": ""
+    }
+   ],
+   "modules": [
+    "lerobot"
+   ],
+   "in": [],
+   "out": [
+    "data/g1_deploy/<run>/"
+   ],
+   "paid": false,
+   "minutes": 6
+  },
+  {
+   "id": "g1.report",
+   "title": "Collect G1 showcase results into report_data.json + assets",
+   "group": "experiment",
+   "runner": "g1vla",
+   "where": "ANTS repo root",
+   "base": "-m tools.g1.report",
+   "args": [
+    {
+     "flag": "--out",
+     "value": "data/g1_report",
+     "kind": "value",
+     "on": true,
+     "desc": "Output folder."
+    },
+    {
+     "flag": "--showcase",
+     "value": "data/g1_bt/showcase",
+     "kind": "value",
+     "on": true,
+     "desc": "Behavior-tree run shown in the report."
+    }
+   ],
+   "description": "Reads logged runs only (collection, datasets, training logs, VLA evals, monitor, deployment matrix, one showcase run) and writes the JSON + images/videos the report page loads.",
+   "examples": [
+    {
+     "title": "Default",
+     "cmd": "sims/.venv-lerobot/bin/python -m tools.g1.report --out data/g1_report --showcase data/g1_bt/showcase_code_hd",
+     "note": ""
+    }
+   ],
+   "modules": [
+    "lerobot"
+   ],
+   "in": [],
+   "out": [
+    "data/g1_report/report_data.json",
+    "data/g1_report/assets/"
+   ],
+   "paid": false,
+   "minutes": 1
+  },
+  {
+   "id": "g1.studio",
+   "title": "G1 Cell Studio: task, environment, monitor, drag-and-drop behavior tree, live run",
+   "group": "experiment",
+   "runner": "g1vla",
+   "where": "ANTS repo root",
+   "base": "-m tools.g1.cell_studio",
+   "args": [
+    {
+     "flag": "--port",
+     "value": "8800",
+     "kind": "value",
+     "on": true,
+     "desc": "HTTP port; open http://localhost:PORT (VS Code forwards it over SSH)."
+    },
+    {
+     "flag": "--host",
+     "value": "127.0.0.1",
+     "kind": "value",
+     "on": false,
+     "desc": "Bind address (keep local; the page can start robot runs)."
+    }
+   ],
+   "description": "Local web app (stdlib server, Blockly 10.4.3 from jsdelivr). Left: task, environment (layout seed, start at dock/workstation, pace), scene building (drag bowl, plate and up to 4 box obstacles on the top-down map, bowl yaw; validated) and a fault list (slip, push bowl/plate, move bowl/plate to a point dragged on the map; trigger = step of the first policy block), main policy x recoveries quick builder with logged evidence, monitor models. Centre: Blockly editor built from tools/g1/bt_catalog.py (skills = grouped tool blocks, conditions with parameters, unbuilt items greyed out). Right: live overview + head camera (MJPEG), live faults during a run (slip now, push bowl, push plate, or drag an object on the map), camera-twin map, result, event log. One worker thread owns MuJoCo and the SmolVLA models (cached across runs). Every run is logged to data/g1_studio/runs/<time>_<policy>_<faults>_s<seed>/ (spec.json, env.json with scene and faults, tree.xml, bt_log.json, run.mp4, head.mp4, twin_* snapshots); saved trees go to data/g1_studio/trees/. Prior work behind the design: local dev note docs/dev/humanoid/bt-studio-prior-work.md.",
+   "examples": [
+    {
+     "title": "Start the studio",
+     "cmd": "MUJOCO_GL=egl sims/.venv-lerobot/bin/python -m tools.g1.cell_studio --port 8800",
+     "note": "then open http://localhost:8800"
+    }
+   ],
+   "in": [
+    "data/g1_vla/train/*/checkpoints",
+    "data/g1_monitor/*/model.json",
+    "data/g1_deploy/*/summary.json"
+   ],
+   "out": [
+    "data/g1_studio/runs/<run>/",
+    "data/g1_studio/trees/<name>.json"
+   ],
+   "minutes": 1,
+   "paid": false,
+   "modules": [
+    "lerobot"
+   ]
+  },
+  {
+   "id": "g1.bt_spec",
+   "title": "Run a studio behavior-tree spec headless (same runtime as the studio)",
+   "group": "experiment",
+   "runner": "g1vla",
+   "where": "ANTS repo root",
+   "base": "-m tools.g1.bt_spec",
+   "args": [
+    {
+     "flag": "--spec",
+     "value": "",
+     "kind": "value",
+     "on": false,
+     "desc": "Tree spec JSON (the 'spec' field of a tree saved in the studio, or bt_log's spec.json)."
+    },
+    {
+     "flag": "--template",
+     "value": "deliver_code",
+     "kind": "value",
+     "on": true,
+     "desc": "Catalog template when no --spec is given. job_* templates carry their own cell (two workstations with tasks) and pass it to the run.",
+     "choices": [
+      "deliver_code",
+      "deliver_smolvla",
+      "go_to_workstation",
+      "job_bowl_pack",
+      "job_bowl_drawer",
+      "job_pack_drawer"
+     ]
+    },
+    {
+     "flag": "--seed",
+     "value": "1000",
+     "kind": "value",
+     "on": true,
+     "desc": "Layout seed (held-out range 1000+)."
+    },
+    {
+     "flag": "--disturb",
+     "value": "slip@30",
+     "kind": "value",
+     "on": false,
+     "desc": "Injected failure for the first policy block: slip@STEP or bump@STEP."
+    },
+    {
+     "flag": "--start",
+     "value": "dock",
+     "kind": "value",
+     "on": false,
+     "desc": "Where the robot starts.",
+     "choices": [
+      "dock",
+      "workstation"
+     ]
+    },
+    {
+     "flag": "--cell",
+     "value": "",
+     "kind": "value",
+     "on": false,
+     "desc": "Workstation tasks in visiting order, comma-separated: bowl_to_plate, pack_order, load_drawer (at most 2, each once). Without --spec it builds the default job tree for that cell (walk, task with retries, ask a person, dock)."
+    },
+    {
+     "flag": "--monitor-code",
+     "value": "",
+     "kind": "value",
+     "on": false,
+     "desc": "Monitor model for code policy blocks marked monitored."
+    },
+    {
+     "flag": "--monitor-smolvla",
+     "value": "",
+     "kind": "value",
+     "on": false,
+     "desc": "Monitor model for SmolVLA policy blocks marked monitored."
+    },
+    {
+     "flag": "--vla",
+     "value": "data/g1_vla/train/smolvla_human/checkpoints/010000/pretrained_model",
+     "kind": "value",
+     "on": false,
+     "desc": "Main SmolVLA checkpoint."
+    },
+    {
+     "flag": "--vla-recovery",
+     "value": "data/g1_vla/train/smolvla_recovery/checkpoints/last/pretrained_model",
+     "kind": "value",
+     "on": false,
+     "desc": "Recovery SmolVLA checkpoint."
+    },
+    {
+     "flag": "--env",
+     "value": "",
+     "kind": "value",
+     "on": false,
+     "desc": "Env JSON (a studio run's env.json: seed, start, scene, faults, monitors); replaces --seed/--disturb/--start/--monitor-*. Live faults are logged in bt_log.json but not replayed."
+    },
+    {
+     "flag": "--no-video",
+     "value": "",
+     "kind": "switch",
+     "on": false,
+     "desc": "Skip rendering and videos."
+    },
+    {
+     "flag": "--out",
+     "value": "data/g1_studio/cli",
+     "kind": "value",
+     "on": true,
+     "desc": "Run folder (spec.json, env.json, tree.xml, tree.json, bt_log.json, videos, twin_* snapshots)."
+    }
+   ],
+   "description": "Builds py_trees from the JSON spec (format in tools/g1/bt_catalog.py) with leaves reusing tools/g1/bt.py. Parity check 2026-11-22: deliver_code + slip@30, seed 1000 gives the same result as tools.g1.bt --main code --recovery twin_code,reset_code (SUCCESS, 56.2 s robot time, bowl 1.74 cm from the plate centre). Scene + faults (2026-11-22): an env JSON with 'scene' (bowl_xy, plate_xy, bowl_yaw_deg, obstacles) and 'faults' (slip | push | move, object, at) reruns a studio run headless. Plate moved mid-carry (scene_plate_move_code_v3): SUCCESS, 2.0 cm after the look-leaf footprint fix (before the fix: false 'done', bowl 10 cm off). Workstation tasks (2026-11-22): a cell of up to two workstations (second table 1.6 m to the robot's left), each with bowl_to_plate, pack_order (pick the ordered boxes into a kitting tray) or load_drawer (open a cabinet drawer, put the part in, close it). Pack and drawer steps are code programs on the head-camera estimate (tools/g1/tasks.py). Smoke runs, one run each, held-out seeds 1000-1004, robot from the dock: all six cells tried (pack+drawer, bowl+pack, drawer+bowl, pack+bowl, bowl+drawer, pack alone, drawer alone) ended SUCCESS and done by truth; pack+drawer 102 s robot time.",
+   "examples": [
+    {
+     "title": "Parity check against tools.g1.bt (code, slip)",
+     "cmd": "MUJOCO_GL=egl sims/.venv-lerobot/bin/python -m tools.g1.bt_spec --template deliver_code --disturb slip@30 --seed 1000 --no-video --out data/g1_studio/parity_spec_code_slip",
+     "note": "compare with data/g1_studio/parity_bt_code_slip"
+    },
+    {
+     "title": "A tree saved in the studio",
+     "cmd": "MUJOCO_GL=egl sims/.venv-lerobot/bin/python -m tools.g1.bt_spec --spec data/g1_studio/trees/my_tree.spec.json --seed 1003 --out data/g1_studio/cli_my_tree",
+     "note": "extract the 'spec' field of the saved tree first"
+    },
+    {
+     "title": "Replay a studio run headless (same tree, scene, faults)",
+     "cmd": "MUJOCO_GL=egl sims/.venv-lerobot/bin/python -m tools.g1.bt_spec --spec data/g1_studio/runs/<run>/spec.json --env data/g1_studio/runs/<run>/env.json --no-video --out data/g1_studio/replay_<run>",
+     "note": "live faults are not replayed"
+    },
+    {
+     "title": "Plate moved mid-carry, edited scene with an obstacle",
+     "cmd": "MUJOCO_GL=egl sims/.venv-lerobot/bin/python -m tools.g1.bt_spec --template deliver_code --env ENV.json --no-video --out data/g1_studio/scene_plate_move_code_v3",
+     "note": "ENV.json = {\"seed\":1000,\"start\":\"workstation\",\"scene\":{\"bowl_xy\":[0.33,-0.24],\"plate_xy\":[0.35,-0.06],\"bowl_yaw_deg\":30,\"obstacles\":[{\"xy\":[0.45,-0.3],\"size_m\":0.05}]},\"faults\":[{\"type\":\"move\",\"object\":\"plate\",\"at\":45,\"x\":0.39,\"y\":-0.13}],\"monitors\":{}}"
+    },
+    {
+     "title": "Two workstations: pack an order, then load a drawer",
+     "cmd": "MUJOCO_GL=egl sims/.venv-lerobot/bin/python -m tools.g1.bt_spec --template job_pack_drawer --seed 1000 --start dock --out data/g1_studio/cli_job_pack_drawer",
+     "note": "SUCCESS, both stations done by truth, 102.3 s robot time (one run)"
+    },
+    {
+     "title": "Any cell from the command line (bowl at station 1, drawer at station 2)",
+     "cmd": "MUJOCO_GL=egl sims/.venv-lerobot/bin/python -m tools.g1.bt_spec --cell bowl_to_plate,load_drawer --seed 1002 --no-video --out data/g1_studio/cli_bowl_drawer",
+     "note": "builds the default job tree for the cell"
+    }
+   ],
+   "in": [
+    "LIBERO HOPE objects (ASPIRE/third_party/LIBERO-PRO)",
+    "tools/g1/tasks.py"
+   ],
+   "out": [
+    "data/g1_studio/<run>/"
+   ],
+   "minutes": 1,
+   "paid": false,
+   "modules": [
+    "lerobot"
+   ]
+  },
+  {
+   "id": "g1.failure_catalog",
+   "title": "Run the G1 failure-case catalog (FMEA-style) against tree versions",
+   "group": "experiment",
+   "runner": "g1vla",
+   "where": "ANTS repo root",
+   "base": "-m tools.g1.failure_catalog",
+   "args": [
+    {
+     "flag": "--trees",
+     "value": "code_v1 code_v2 smolvla_v2",
+     "kind": "value",
+     "on": true,
+     "desc": "Tree versions from tools/g1/failure_cases.py TREES: code_v1 (look trusts the plate memory, before the fix), code_v2 (plate footprint test), smolvla_v2."
+    },
+    {
+     "flag": "--cases",
+     "value": "",
+     "kind": "value",
+     "on": false,
+     "desc": "Case ids to run (default: all, F01-F12). Each case is a scene + faults in tools/g1/failure_cases.py."
+    },
+    {
+     "flag": "--workers",
+     "value": "4",
+     "kind": "value",
+     "on": false,
+     "desc": "Parallel runs for code trees; SmolVLA trees always run one at a time (GPU)."
+    },
+    {
+     "flag": "--out",
+     "value": "data/g1_studio/catalog/run",
+     "kind": "value",
+     "on": true,
+     "desc": "Output folder: rows.jsonl, results.json (case x tree cells), catalog.md, one studio-format run folder per cell. Re-running with the same --out resumes (skips logged cells)."
+    }
+   ],
+   "description": "Each case (failure mode, cause, effect, detection, reaction, origin) is run on held-out seeds 1000-1002 (scene cases once on seed 1000) with the studio runtime, headless, robot starting at the workstation. Verdict per run, worst first: false_done (tree said done, truth not), error, escalated, false_reject, recovered, main. The studio's 'Failure cases' card shows the newest results.json and loads a case + tree into the editor. No model tokens.",
+   "examples": [
+    {
+     "title": "Full catalog, three tree versions",
+     "cmd": "MUJOCO_GL=egl sims/.venv-lerobot/bin/python -m tools.g1.failure_catalog --trees code_v1 code_v2 smolvla_v2 --workers 4 --out data/g1_studio/catalog/v1_v2",
+     "note": "about 90 runs; code trees in parallel, then SmolVLA one at a time"
+    },
+    {
+     "title": "Smoke test: plate pushed mid-carry, before vs after the fix",
+     "cmd": "MUJOCO_GL=egl sims/.venv-lerobot/bin/python -m tools.g1.failure_catalog --trees code_v1 code_v2 --cases F06 F07 --out data/g1_studio/catalog/smoke",
+     "note": "F06 is false done 3/3 on code_v1"
+    }
+   ],
+   "in": [
+    "tools/g1/failure_cases.py",
+    "G1 SmolVLA checkpoints (smolvla_v2)"
+   ],
+   "out": [
+    "data/g1_studio/catalog/<name>/"
+   ],
+   "minutes": 50,
+   "paid": false,
+   "modules": [
+    "lerobot"
+   ]
   }
  ]
 }
