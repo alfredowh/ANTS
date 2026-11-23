@@ -1,6 +1,6 @@
 # ANTS run book: every command and every flag
 
-Generated from `docs/runbook/commands.json` on 2026-11-22 by `uv run python -m ants.evalkit.runbook build`. Do not edit by hand; edit the JSON.
+Generated from `docs/runbook/commands.json` on 2026-11-23 by `uv run python -m ants.evalkit.runbook build`. Do not edit by hand; edit the JSON.
 
 Run from the ANTS repo root unless the command starts with `cd`. Services must be up (`setup` section) before any simulation. Commands marked **paid** spend Muse tokens: check `--token-budget` first. GitHub and VS Code show a copy button on every code block.
 
@@ -2147,7 +2147,7 @@ sims/.venv-lerobot/bin/python -m tools.g1.report --out data/g1_report --showcase
 - Docs: `docs/humanoid/g1-cell.md` · run dir: `data/g1_studio`
 - Inputs: G1 checkpoints and monitor models from g1_showcase; GPU for SmolVLA blocks
 - Outputs: data/g1_studio/runs/*; data/g1_studio/trees/*.json; data/g1_studio/catalog/*
-- Result so far: Built. Spec runtime matches tools.g1.bt on code + slip (seed 1000: same outcome, 56.2 s, 1.74 cm). Live smoke runs in the studio (seed 1000, one run each, not statistics): code + slip recovered by the twin program; SmolVLA + slip, monitor v2 alarmed 0.6 s after the slip, twin program recovered (1.6 cm); custom tree with ask-a-person answered 'placed by hand'; stop works. Scene builder + faults added 2026-11-22: drag objects/obstacles, slip/push/move faults, live faults; replay via bt_spec --env. It found a false 'done' when the plate is moved (the look leaf trusted its stale plate memory); fixed with a footprint test (47 logged looks: moved >3 cm -> >=26 % of points outside, static -> <=9.4 %); same case then recovers (2.0 cm). Also fixed: fault events never reached the browser log. One live run (bowl moved during the code grasp) knocked the plate and escalated: a real weakness, single run. Failure-case catalog 2026-11-22 (data/g1_studio/catalog/v1_v2, 12 cases x 3 tree versions, 90 runs): code_v1 (old plate memory) 5 false 'done' (F06 3/3, F08 2/3); code_v2 none; smolvla_v2 none. Open: F05 (bowl shoved towards the plate after the survey) escalates on seed 1000 in every tree; 5 false rejects at 2.8-4.4 cm (3 cm check vs 4.5 cm truth); SmolVLA tipped the bowl in F12 (no recovery for a tipped bowl). Workstations 2026-11-22: card 2 picks 1-2 workstations and a task per station (bowl to plate, pack an order, load a drawer; order items selectable); 'Build job tree' loads the default tree. Live studio run pack (workstation 1) + drawer (workstation 2), seed 1000: SUCCESS, both done by truth, 102.3 s robot time. Headless smoke: every task combination SUCCESS once (seeds 1000-1004). Bowl-tree verdicts unchanged after the simulator refactor (F01/F06/F08 rerun = logged table).
+- Result so far: Built. Spec runtime matches tools.g1.bt on code + slip (seed 1000: same outcome, 56.2 s, 1.74 cm). Live smoke runs in the studio (seed 1000, one run each, not statistics): code + slip recovered by the twin program; SmolVLA + slip, monitor v2 alarmed 0.6 s after the slip, twin program recovered (1.6 cm); custom tree with ask-a-person answered 'placed by hand'; stop works. Scene builder + faults added 2026-11-22: drag objects/obstacles, slip/push/move faults, live faults; replay via bt_spec --env. It found a false 'done' when the plate is moved (the look leaf trusted its stale plate memory); fixed with a footprint test (47 logged looks: moved >3 cm -> >=26 % of points outside, static -> <=9.4 %); same case then recovers (2.0 cm). Also fixed: fault events never reached the browser log. One live run (bowl moved during the code grasp) knocked the plate and escalated: a real weakness, single run. Failure-case catalog 2026-11-22 (data/g1_studio/catalog/v1_v2, 12 cases x 3 tree versions, 90 runs): code_v1 (old plate memory) 5 false 'done' (F06 3/3, F08 2/3); code_v2 none; smolvla_v2 none. Open: F05 (bowl shoved towards the plate after the survey) escalates on seed 1000 in every tree; 5 false rejects at 2.8-4.4 cm (3 cm check vs 4.5 cm truth); SmolVLA tipped the bowl in F12 (no recovery for a tipped bowl). Workstations 2026-11-22: card 2 picks 1-2 workstations and a task per station (bowl to plate, pack an order, load a drawer; order items selectable); 'Build job tree' loads the default tree. Live studio run pack (workstation 1) + drawer (workstation 2), seed 1000: SUCCESS, both done by truth, 102.3 s robot time. Headless smoke: every task combination SUCCESS once (seeds 1000-1004). Bowl-tree verdicts unchanged after the simulator refactor (F01/F06/F08 rerun = logged table). Pack/drawer catalog (data/g1_studio/catalog/tasks_v1_v2, 72 runs): v1 said done with an unordered item in the tray 3/3 (F17); v2 escalates instead, 0 false done. Escalations F14-F16 come from tilted boxes (top-face grasp assist), F23 v2 re-opens but the part ends under the handle.
 
 ### `g1.studio`: G1 Cell Studio: task, environment, monitor, drag-and-drop behavior tree, live run
 
@@ -2234,7 +2234,7 @@ MUJOCO_GL=egl sims/.venv-lerobot/bin/python -m tools.g1.bt_spec --cell bowl_to_p
 
 ### `g1.failure_catalog`: Run the G1 failure-case catalog (FMEA-style) against tree versions
 
-Each case (failure mode, cause, effect, detection, reaction, origin) is run on held-out seeds 1000-1002 (scene cases once on seed 1000) with the studio runtime, headless, robot starting at the workstation. Verdict per run, worst first: false_done (tree said done, truth not), error, escalated, false_reject, recovered, main. The studio's 'Failure cases' card shows the newest results.json and loads a case + tree into the editor. No model tokens.
+Each case (failure mode, cause, effect, detection, reaction, origin) is run on held-out seeds 1000-1002 (scene cases once on seed 1000) with the studio runtime, headless, robot starting at the workstation. Verdict per run, worst first: false_done (tree said done, truth not), error, escalated, false_reject, recovered, main. Pack and drawer cases run on a one-workstation cell of that task; their verdict counts pick and drawer blocks beyond the nominal number as a recovery. Drawer faults: jam (opening limited to max_open_m) and shut. The studio's 'Failure cases' card merges every logged results.json (newest wins per case and tree), columns v1 / v2 / VLA v2 and loads a case + tree into the editor. No model tokens.
 
 ```bash
 ANTS repo root && MUJOCO_GL=egl sims/.venv-lerobot/bin/python -m tools.g1.failure_catalog \
@@ -2244,8 +2244,8 @@ ANTS repo root && MUJOCO_GL=egl sims/.venv-lerobot/bin/python -m tools.g1.failur
 
 | Flag | Default | On | Meaning |
 |---|---|---|---|
-| `--trees` | `code_v1 code_v2 smolvla_v2` | yes | Tree versions from tools/g1/failure_cases.py TREES: code_v1 (look trusts the plate memory, before the fix), code_v2 (plate footprint test), smolvla_v2. |
-| `--cases` | `` | no | Case ids to run (default: all, F01-F12). Each case is a scene + faults in tools/g1/failure_cases.py. |
+| `--trees` | `code_v1 code_v2 smolvla_v2` | yes | Tree versions from tools/g1/failure_cases.py TREES. Bowl: code_v1 (look trusts the plate memory, before the fix), code_v2 (plate footprint test), smolvla_v2. Pack an order: pack_v1 (default job tree), pack_v2 (+ check that unordered items are not in the tray). Load a drawer: drawer_v1 (default job tree), drawer_v2 (re-open the drawer if a look finds it shut before loading). A tree only runs the cases of its own task. |
+| `--cases` | `` | no | Case ids to run (default: all). Bowl F01-F12, pack an order F13-F18, load a drawer F19-F24. Each case is a scene or cell + faults in tools/g1/failure_cases.py; faults can name the block they hit with 'during' (e.g. pick_place:chocolate_pudding, drawer:open). |
 | `--workers` | `4` | no | Parallel runs for code trees; SmolVLA trees always run one at a time (GPU). |
 | `--out` | `data/g1_studio/catalog/run` | yes | Output folder: rows.jsonl, results.json (case x tree cells), catalog.md, one studio-format run folder per cell. Re-running with the same --out resumes (skips logged cells). |
 
@@ -2259,4 +2259,10 @@ Smoke test: plate pushed mid-carry, before vs after the fix:
 
 ```bash
 MUJOCO_GL=egl sims/.venv-lerobot/bin/python -m tools.g1.failure_catalog --trees code_v1 code_v2 --cases F06 F07 --out data/g1_studio/catalog/smoke
+```
+
+Pack and drawer cases, default vs hardened job trees:
+
+```bash
+MUJOCO_GL=egl sims/.venv-lerobot/bin/python -m tools.g1.failure_catalog --trees pack_v1 pack_v2 drawer_v1 drawer_v2 --workers 4 --out data/g1_studio/catalog/tasks_v1_v2
 ```
