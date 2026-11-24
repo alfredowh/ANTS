@@ -6146,6 +6146,11 @@
      "title": "F26, F25, E1 (F27), E2 (F28) with grip D, escalation writes recoveries",
      "cmd": "MUJOCO_GL=egl G1_CLAUDE_MAX_USD=5 nice -n 19 sims/.venv-lerobot/bin/python -m tools.g1.run_tree --tree bowl_cell --init-from code_v2 --cases F26 F25 F27 F28 --grip wall_normal --escalation generate",
      "note": "paid (Anthropic API) when an escalation writes a recovery"
+    },
+    {
+     "title": "F26 with the saved recovery gen_0438c3b4 (tree v4 pinned, no Claude call)",
+     "cmd": "MUJOCO_GL=egl nice -n 19 taskset -c 0-7 sims/.venv-lerobot/bin/python -m tools.g1.run_tree --tree bowl_cell_twin --version 4 --cases F26 --grip wall_normal --escalation ask",
+     "note": "2026-11-25 top-pinch default: 20261125-002723_bowl_cell_twin_v4_F26_s1000, SUCCESS (rehearsal_02.mp4 + run.mp4)"
     }
    ],
    "in": [],
