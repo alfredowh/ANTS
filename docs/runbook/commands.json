@@ -1141,7 +1141,7 @@
     "data/g1_studio/trees/*.json",
     "data/g1_studio/catalog/*"
    ],
-   "result": "Built. Spec runtime matches tools.g1.bt on code + slip (seed 1000: same outcome, 56.2 s, 1.74 cm). Live smoke runs in the studio (seed 1000, one run each, not statistics): code + slip recovered by the twin program; SmolVLA + slip, monitor v2 alarmed 0.6 s after the slip, twin program recovered (1.6 cm); custom tree with ask-a-person answered 'placed by hand'; stop works. Scene builder + faults added 2026-11-22: drag objects/obstacles, slip/push/move faults, live faults; replay via bt_spec --env. It found a false 'done' when the plate is moved (the look leaf trusted its stale plate memory); fixed with a footprint test (47 logged looks: moved >3 cm -> >=26 % of points outside, static -> <=9.4 %); same case then recovers (2.0 cm). Also fixed: fault events never reached the browser log. One live run (bowl moved during the code grasp) knocked the plate and escalated: a real weakness, single run. Failure-case catalog 2026-11-22 (data/g1_studio/catalog/v1_v2, 12 cases x 3 tree versions, 90 runs): code_v1 (old plate memory) 5 false 'done' (F06 3/3, F08 2/3); code_v2 none; smolvla_v2 none. Open: F05 (bowl shoved towards the plate after the survey) escalates on seed 1000 in every tree; 5 false rejects at 2.8-4.4 cm (3 cm check vs 4.5 cm truth); SmolVLA tipped the bowl in F12 (no recovery for a tipped bowl). Workstations 2026-11-22: card 2 picks 1-2 workstations and a task per station (bowl to plate, pack an order, load a drawer; order items selectable); 'Build job tree' loads the default tree. Live studio run pack (workstation 1) + drawer (workstation 2), seed 1000: SUCCESS, both done by truth, 102.3 s robot time. Headless smoke: every task combination SUCCESS once (seeds 1000-1004). Bowl-tree verdicts unchanged after the simulator refactor (F01/F06/F08 rerun = logged table). Pack/drawer catalog (data/g1_studio/catalog/tasks_v1_v2, 72 runs): v1 said done with an unordered item in the tray 3/3 (F17); v2 escalates instead, 0 false done. Escalations F14-F16 come from tilted boxes (top-face grasp assist), F23 v2 re-opens but the part ends under the handle. Claude-written recovery (claude-opus-5-5, gated by a twin rehearsal): F26 box on the plate SUCCESS on seed 1000 ($0.078 for the program; data/g1_studio/claude_runs/F26_s1000), saved as recovery 'clear_plate'. Gate run data/g1_studio/catalog/saved_clear_plate (48 runs): code v2 + saved recovery clear_plate identical to code v2 on 9 cases, F26 escalated -> recovered; clear_plate admitted (same layout as written, not a generalisation test). F25 bowl upside down: Claude's flips failed in the twin rehearsal, nothing ran on the robot, escalated."
+   "result": "Built. Spec runtime matches tools.g1.bt on code + slip (seed 1000: same outcome, 56.2 s, 1.74 cm). Live smoke runs in the studio (seed 1000, one run each, not statistics): code + slip recovered by the twin program; SmolVLA + slip, monitor v2 alarmed 0.6 s after the slip, twin program recovered (1.6 cm); custom tree with ask-a-person answered 'placed by hand'; stop works. Scene builder + faults added 2026-11-22: drag objects/obstacles, slip/push/move faults, live faults; replay via bt_spec --env. It found a false 'done' when the plate is moved (the look leaf trusted its stale plate memory); fixed with a footprint test (47 logged looks: moved >3 cm -> >=26 % of points outside, static -> <=9.4 %); same case then recovers (2.0 cm). Also fixed: fault events never reached the browser log. One live run (bowl moved during the code grasp) knocked the plate and escalated: a real weakness, single run. Failure-case catalog 2026-11-22 (data/g1_studio/catalog/v1_v2, 12 cases x 3 tree versions, 90 runs): code_v1 (old plate memory) 5 false 'done' (F06 3/3, F08 2/3); code_v2 none; smolvla_v2 none. Open: F05 (bowl shoved towards the plate after the survey) escalates on seed 1000 in every tree; 5 false rejects at 2.8-4.4 cm (3 cm check vs 4.5 cm truth); SmolVLA tipped the bowl in F12 (no recovery for a tipped bowl). Workstations 2026-11-22: card 2 picks 1-2 workstations and a task per station (bowl to plate, pack an order, load a drawer; order items selectable); 'Build job tree' loads the default tree. Live studio run pack (workstation 1) + drawer (workstation 2), seed 1000: SUCCESS, both done by truth, 102.3 s robot time. Headless smoke: every task combination SUCCESS once (seeds 1000-1004). Bowl-tree verdicts unchanged after the simulator refactor (F01/F06/F08 rerun = logged table). Pack/drawer catalog (data/g1_studio/catalog/tasks_v1_v2, 72 runs): v1 said done with an unordered item in the tray 3/3 (F17); v2 escalates instead, 0 false done. Escalations F14-F16 come from tilted boxes (top-face grasp assist), F23 v2 re-opens but the part ends under the handle. Claude-written recovery (claude-opus-5-5, gated by a twin rehearsal): F26 box on the plate SUCCESS on seed 1000 ($0.078 for the program; data/g1_studio/claude_runs/F26_s1000), saved as recovery 'clear_plate'. Gate run data/g1_studio/catalog/saved_clear_plate (48 runs): code v2 + saved recovery clear_plate identical to code v2 on 9 cases, F26 escalated -> recovered; clear_plate admitted (same layout as written, not a generalisation test). F25 bowl upside down: Claude's flips failed in the twin rehearsal, nothing ran on the robot, escalated. Tree library run bowl_cell_twin (grip D, escalation generate, one run per case): v1 solved none of F26/F25/E1/E2; v2 (precondition before the main program) solved F26 by a Claude-written recovery rehearsed in the twin, and the library auto-added v3 with it; F25/E2 flips fail in the twin (wrist reach); E1 shows the twin-reality gap. Claude ledger total $3.21."
   }
  ],
  "commands": [
@@ -5721,7 +5721,7 @@
      "desc": "Bind address (keep local; the page can start robot runs)."
     }
    ],
-   "description": "Local web app (stdlib server, Blockly 10.4.3 from jsdelivr). Left: task, environment (layout seed, start at dock/workstation, pace), scene building (drag bowl, plate and up to 4 box obstacles on the top-down map, bowl yaw; validated) and a fault list (slip, push bowl/plate, move bowl/plate to a point dragged on the map; trigger = step of the first policy block), main policy x recoveries quick builder with logged evidence, monitor models. Centre: Blockly editor built from tools/g1/bt_catalog.py (skills = grouped tool blocks, conditions with parameters, unbuilt items greyed out). Right: live overview + head camera (MJPEG), live faults during a run (slip now, push bowl, push plate, or drag an object on the map), camera-twin map, result, event log. One worker thread owns MuJoCo and the SmolVLA models (cached across runs). Every run is logged to data/g1_studio/runs/<time>_<policy>_<faults>_s<seed>/ (spec.json, env.json with scene and faults, tree.xml, bt_log.json, run.mp4, head.mp4, twin_* snapshots); saved trees go to data/g1_studio/trees/. Prior work behind the design: local dev note docs/dev/humanoid/bt-studio-prior-work.md. Twin rehearsals are rendered (studio runs only, not headless catalog runs) to rehearsal_NN.mp4 in the run folder and played in a cyan 'DIGITAL TWIN · rehearsal' panel under the live view; the live view is framed orange as 'ROBOT · simulated (stands in for the real cell)'. The twin view hides the decor (it only holds what the camera measured) and is tinted cyan with scan lines. Run the server with nice -n 19 while other GPU/CPU jobs have priority.",
+   "description": "Local web app (stdlib server, Blockly 10.4.3 from jsdelivr). Left: task, environment (layout seed, start at dock/workstation, pace), scene building (drag bowl, plate and up to 4 box obstacles on the top-down map, bowl yaw; validated) and a fault list (slip, push bowl/plate, move bowl/plate to a point dragged on the map; trigger = step of the first policy block), main policy x recoveries quick builder with logged evidence, monitor models. Centre: Blockly editor built from tools/g1/bt_catalog.py (skills = grouped tool blocks, conditions with parameters, unbuilt items greyed out). Right: live overview + head camera (MJPEG), live faults during a run (slip now, push bowl, push plate, or drag an object on the map), camera-twin map, result, event log. One worker thread owns MuJoCo and the SmolVLA models (cached across runs). Every run is logged to data/g1_studio/runs/<time>_<policy>_<faults>_s<seed>/ (spec.json, env.json with scene and faults, tree.xml, bt_log.json, run.mp4, head.mp4, twin_* snapshots); saved trees go to data/g1_studio/trees/. Prior work behind the design: local dev note docs/dev/humanoid/bt-studio-prior-work.md. Twin rehearsals are rendered (studio runs only, not headless catalog runs) to rehearsal_NN.mp4 in the run folder and played in a cyan 'DIGITAL TWIN · rehearsal' panel under the live view; the live view is framed orange as 'ROBOT · simulated (stands in for the real cell)'. The twin view hides the decor (it only holds what the camera measured) and is tinted cyan with scan lines. Run the server with nice -n 19 while other GPU/CPU jobs have priority. Card 2 has Grip (production or D wall normal), On escalation (ask, ask then Claude, Claude without a person) and Tree name; the ask dialog has 'Generate a recovery'. Card 6 is the tree library (versions, diffs, runs, load a version). Logged runs have 'replay': tree states, log, timeline and twin rehearsals in sync with the run video.",
    "examples": [
     {
      "title": "Start the studio",
@@ -6062,6 +6062,128 @@
     "lerobot"
    ],
    "experiment": "g1_studio"
+  },
+  {
+   "id": "g1.run_tree",
+   "title": "Run a library tree on failure cases (latest version each case; escalation can write recoveries)",
+   "group": "experiment",
+   "runner": "g1vla",
+   "where": "",
+   "base": "-m tools.g1.run_tree",
+   "args": [
+    {
+     "flag": "--tree",
+     "value": "bowl_cell",
+     "kind": "value",
+     "on": true,
+     "desc": "Library tree name (data/g1_studio/tree_library/<name>)."
+    },
+    {
+     "flag": "--init-from",
+     "value": "code_v2",
+     "kind": "value",
+     "on": false,
+     "desc": "Create version 1 from a catalog tree when the library has no such tree."
+    },
+    {
+     "flag": "--cases",
+     "value": "F26 F25 F27 F28",
+     "kind": "value",
+     "on": true,
+     "desc": "Cases, run one after another; each uses the tree's latest version, so a recovery written in one case is in the tree for the next."
+    },
+    {
+     "flag": "--version",
+     "value": "",
+     "kind": "value",
+     "on": false,
+     "desc": "Pin one version instead of the latest."
+    },
+    {
+     "flag": "--seed",
+     "value": "",
+     "kind": "value",
+     "on": false,
+     "desc": "Layout seed (default: the case's first seed)."
+    },
+    {
+     "flag": "--grip",
+     "value": "wall_normal",
+     "kind": "value",
+     "on": true,
+     "desc": "Bowl grasp of the code programs: production or wall_normal (grip D from data/g1_grasp_orient)."
+    },
+    {
+     "flag": "--escalation",
+     "value": "generate",
+     "kind": "value",
+     "on": true,
+     "desc": "ask | generate | ask_or_generate. generate: when every recovery failed, Claude writes a recovery (rehearsed in the twin first); on success it is saved and inserted before 'escalate' as a new tree version."
+    },
+    {
+     "flag": "--no-video",
+     "kind": "switch",
+     "on": false,
+     "desc": "Skip run.mp4 / head.mp4 / rehearsal videos."
+    },
+    {
+     "flag": "G1_CLAUDE_MAX_USD=",
+     "value": "5",
+     "kind": "env",
+     "on": false,
+     "desc": "Hard dollar cap over the Claude ledger."
+    }
+   ],
+   "description": "Each run is a studio run folder under data/g1_studio/runs/<time>_<tree>_v<N>_<case>_s<seed> (replay it in the studio: Logged runs, replay) and is logged in the tree library against the version it used. Paid only when an escalation asks Claude (claude-opus-5-5, about $0.05-0.3 per program; cached requests free).",
+   "examples": [
+    {
+     "title": "F26, F25, E1 (F27), E2 (F28) with grip D, escalation writes recoveries",
+     "cmd": "MUJOCO_GL=egl G1_CLAUDE_MAX_USD=5 nice -n 19 sims/.venv-lerobot/bin/python -m tools.g1.run_tree --tree bowl_cell --init-from code_v2 --cases F26 F25 F27 F28 --grip wall_normal --escalation generate",
+     "note": "paid (Anthropic API) when an escalation writes a recovery"
+    }
+   ],
+   "in": [],
+   "out": [
+    "data/g1_studio/runs/",
+    "data/g1_studio/tree_library/<tree>/",
+    "data/g1_studio/recoveries/"
+   ],
+   "minutes": 30,
+   "paid": true,
+   "modules": [],
+   "experiment": ""
+  },
+  {
+   "id": "g1.tree_library",
+   "title": "Behavior tree library: list trees, version history with diffs and runs, show a version",
+   "group": "tool",
+   "runner": "ants",
+   "where": "",
+   "base": "-m tools.g1.tree_library",
+   "args": [
+    {
+     "flag": "list",
+     "kind": "switch",
+     "on": true,
+     "desc": "Subcommand: list | history <name> | show <name> [--version N]."
+    }
+   ],
+   "description": "Every run (studio, catalog, run_tree) logs its tree by name (env tree_name; studio: 'Tree name' field) into data/g1_studio/tree_library/<name>/: a new structure becomes a new version (vNNN.json with parent, author, reason, diff, source run), every run goes to runs.jsonl. An escalation that writes a working recovery adds a version (author 'auto (escalation)'). The studio's card 6 lists versions and loads one into the editor.",
+   "examples": [
+    {
+     "title": "History of the bowl cell tree",
+     "cmd": "uv run python -m tools.g1.tree_library history bowl_cell",
+     "note": ""
+    }
+   ],
+   "in": [],
+   "out": [
+    "data/g1_studio/tree_library/"
+   ],
+   "minutes": 0,
+   "paid": false,
+   "modules": [],
+   "experiment": ""
   }
  ]
 }
