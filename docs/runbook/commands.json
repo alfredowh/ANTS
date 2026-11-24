@@ -5891,7 +5891,7 @@
     {
      "title": "Two workstations with grip D: bowl to plate, then pack butter + chocolate pudding (film take)",
      "cmd": "MUJOCO_GL=egl nice -n 19 sims/.venv-lerobot/bin/python -m tools.g1.bt_spec --template job_bowl_pack --env data/g1_studio/env_job_bowl_pack_gripD.json --out data/g1_studio/runs/<time>_cli_job_bowl_pack_gripD",
-     "note": "ENV = {\"cell\":[{\"id\":\"workstation\",\"task\":\"bowl_to_plate\"},{\"id\":\"workstation_2\",\"task\":\"pack_order\",\"order\":[\"butter\",\"chocolate_pudding\"]}],\"seed\":1000,\"start\":\"dock\",\"grip\":\"wall_normal\",\"monitors\":{}}; the env's grip sets grip D, and the arm arrives at workstation 1 already turned for it"
+     "note": "ENV = {\"cell\":[{\"id\":\"workstation\",\"task\":\"bowl_to_plate\"},{\"id\":\"workstation_2\",\"task\":\"pack_order\",\"order\":[\"butter\",\"chocolate_pudding\"]}],\"seed\":1000,\"start\":\"dock\",\"grip\":\"wall_normal\",\"monitors\":{}}; the env's grip sets grip D, and the arm arrives at workstation 1 already turned for it; at the pack station the hand holds one tilted fingers-down orientation and rests low in front of the boxes. SUCCESS 93 s robot time (data/g1_studio/runs/20261124-225820_cli_job_bowl_pack_gripD)"
     }
    ],
    "in": [
