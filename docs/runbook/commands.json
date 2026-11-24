@@ -5887,6 +5887,11 @@
      "title": "Any cell from the command line (bowl at station 1, drawer at station 2)",
      "cmd": "MUJOCO_GL=egl sims/.venv-lerobot/bin/python -m tools.g1.bt_spec --cell bowl_to_plate,load_drawer --seed 1002 --no-video --out data/g1_studio/cli_bowl_drawer",
      "note": "builds the default job tree for the cell"
+    },
+    {
+     "title": "Two workstations with grip D: bowl to plate, then pack butter + chocolate pudding (film take)",
+     "cmd": "MUJOCO_GL=egl nice -n 19 sims/.venv-lerobot/bin/python -m tools.g1.bt_spec --template job_bowl_pack --env data/g1_studio/env_job_bowl_pack_gripD.json --out data/g1_studio/runs/<time>_cli_job_bowl_pack_gripD",
+     "note": "ENV = {\"cell\":[{\"id\":\"workstation\",\"task\":\"bowl_to_plate\"},{\"id\":\"workstation_2\",\"task\":\"pack_order\",\"order\":[\"butter\",\"chocolate_pudding\"]}],\"seed\":1000,\"start\":\"dock\",\"grip\":\"wall_normal\",\"monitors\":{}}; the env's grip sets grip D, and the arm arrives at workstation 1 already turned for it"
     }
    ],
    "in": [
@@ -6178,7 +6183,7 @@
      "desc": "Layout seeds (1000+ are held-out layouts)."
     }
    ],
-   "description": "Runs CodePolicy headless (no video, no tokens) and prints per phase the hand's total turn, the largest lag behind the commanded orientation and the travel of each arm joint. A hand that spins shows a turn far above the needed one or a large lag. Used to fix grip D's approach and return (before: up to 70 deg lag and a ~80 deg wrist snap; after: turn equals the needed ~172 deg, lag at most 4 deg on seeds 1000-1005).",
+   "description": "Runs CodePolicy headless (no video, no tokens) and prints per phase the hand's total turn, the largest lag behind the commanded orientation and the travel of each arm joint. A hand that spins shows a turn far above the needed one or a large lag. Used to fix grip D's approach and return (before: up to 70 deg lag and a ~80 deg wrist snap; after: turn equals the needed ~172 deg, lag at most 4 deg on seeds 1000-1005). Since the start-pose change the arm already rests in grip D's orientation at the bowl workstation, so above_bowl turns at most 6 deg (seeds 1000-1004).",
    "examples": [
     {
      "title": "Grip D on three held-out layouts",
