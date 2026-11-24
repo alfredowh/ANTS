@@ -6090,7 +6090,8 @@
      "value": "F26 F25 F27 F28",
      "kind": "value",
      "on": true,
-     "desc": "Cases, run one after another; each uses the tree's latest version, so a recovery written in one case is in the tree for the next."
+     "desc": "Cases, run one after another; each uses the tree's latest version, so a recovery written in one case is in the tree for the next.",
+     "raw": true
     },
     {
      "flag": "--version",
@@ -6134,7 +6135,7 @@
      "desc": "Hard dollar cap over the Claude ledger."
     }
    ],
-   "description": "Each run is a studio run folder under data/g1_studio/runs/<time>_<tree>_v<N>_<case>_s<seed> (replay it in the studio: Logged runs, replay) and is logged in the tree library against the version it used. Paid only when an escalation asks Claude (claude-opus-5-5, about $0.05-0.3 per program; cached requests free).",
+   "description": "Each run is a studio run folder under data/g1_studio/runs/<time>_<tree>_v<N>_<case>_s<seed> (replay it in the studio: Logged runs, replay) and is logged in the tree library against the version it used. Paid only when an escalation asks Claude (claude-opus-5-5, about $0.05-0.3 per program; cached requests free). Grip D motion (2026-11-24): the hand turns to the grip in place at home (joint-space path), then travels with the orientation fixed; no spin on the way.",
    "examples": [
     {
      "title": "F26, F25, E1 (F27), E2 (F28) with grip D, escalation writes recoveries",
@@ -6150,6 +6151,45 @@
    ],
    "minutes": 30,
    "paid": true,
+   "modules": [],
+   "experiment": ""
+  },
+  {
+   "id": "g1.motion_check",
+   "title": "Wrist motion per phase of the scripted bowl program (hand turn, lag, joint travel)",
+   "group": "tool",
+   "runner": "g1vla",
+   "where": "",
+   "base": "-m tools.g1.motion_check",
+   "args": [
+    {
+     "flag": "--grip",
+     "value": "wall_normal",
+     "kind": "value",
+     "on": true,
+     "desc": "production (fingers down) or wall_normal (grip D, ~172 deg from fingers down)."
+    },
+    {
+     "flag": "--seeds",
+     "value": "1000 1001 1002",
+     "kind": "value",
+     "on": true,
+     "raw": true,
+     "desc": "Layout seeds (1000+ are held-out layouts)."
+    }
+   ],
+   "description": "Runs CodePolicy headless (no video, no tokens) and prints per phase the hand's total turn, the largest lag behind the commanded orientation and the travel of each arm joint. A hand that spins shows a turn far above the needed one or a large lag. Used to fix grip D's approach and return (before: up to 70 deg lag and a ~80 deg wrist snap; after: turn equals the needed ~172 deg, lag at most 4 deg on seeds 1000-1005).",
+   "examples": [
+    {
+     "title": "Grip D on three held-out layouts",
+     "cmd": "MUJOCO_GL=egl nice -n 19 sims/.venv-lerobot/bin/python -m tools.g1.motion_check --grip wall_normal --seeds 1000 1001 1002",
+     "note": ""
+    }
+   ],
+   "in": [],
+   "out": [],
+   "minutes": 1,
+   "paid": false,
    "modules": [],
    "experiment": ""
   },
