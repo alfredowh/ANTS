@@ -1,0 +1,52 @@
+{
+  "_status": "Best measured cuRobo setup as of 2026-11-07. Holds on debug seed 51 for all 5 replayed programs; not confirmed across seeds (9/15 on acceptance seeds 51-53). See dev/curobo/RESULTS.md.",
+  "service": {
+    "script": "dev/curobo/service_dev.py",
+    "port": 8118,
+    "robot_config": "dev/curobo/franka_attach.yml",
+    "env": {
+      "ANTS_CARVE_MARGIN_M": "0.0",
+      "ANTS_ATTACH_FILE": "data/runs/curobo/attach.json"
+    },
+    "_note_carve": "0.0 becomes max(voxel 0.01 m, 0.0) = 1 cm. Set it explicitly: service_dev.py defaults to 0.02 and the stock service uses 0.05, which erases the wine rack."
+  },
+  "scene": {
+    "scale": {
+      "bodies": {
+        "akita_black_bowl_1_main": 1.227,
+        "plate_1_main": 1.855
+      }
+    },
+    "planner": {
+      "mode": "curobo-sam3",
+      "exclude_radius_m": 0.12,
+      "attach": {
+        "file": "data/runs/curobo/attach.json",
+        "profile": [
+          [0.0, 0.0279],
+          [0.0124, 0.0562],
+          [0.0372, 0.0667],
+          [0.062, 0.0658]
+        ],
+        "sphere_r": 0.015,
+        "query": "bowl",
+        "body": "akita_black_bowl",
+        "body_main": "akita_black_bowl_1_main"
+      }
+    },
+    "ontop": {
+      "rule": "area",
+      "min_fraction": 0.5
+    }
+  },
+  "launcher": {
+    "init_mode": "seeded",
+    "save_clouds": true,
+    "required_code": "tools/aspire_launch.py with EE_IN_HAND_Z_M = 0.0965 (held-bowl spheres in the panda_hand frame) and the sticky attach latch"
+  },
+  "rules": [
+    "One simulator at a time: replays share the global attach file and overwrite each other.",
+    "Tune on acceptance seeds 51-65 only; held-out seeds 1-50 are never used for tuning.",
+    "Rack false-positive guard after any change: tools/mapper_probe/plan_rack.py and dev/curobo/carve_check.py must still refuse the rack."
+  ]
+}

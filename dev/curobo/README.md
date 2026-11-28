@@ -74,3 +74,11 @@ Only 5 and 6 are clean, and with the plate-scaled tolerance only 5 and 6 are cle
 - The SAM3 mask (config 6) removes simulator state from the planning path, but the scene is still simulated RGB-D. The contact log and body labels are evaluation tools.
 - The held bowl is excluded from the world, not attached to the robot, so the planner cannot see the bowl hit anything.
 - One scene, one seed, one run per configuration.
+
+## Recommended setup
+
+`recommended_config.json` is the best measured setup so far: `curobo-sam3`, the dev service with
+`ANTS_CARVE_MARGIN_M=0.0` (1 cm), `franka_attach.yml`, and the held bowl attached in the
+`panda_hand` frame. On acceptance seeds 51 to 53 it solves 9 of 15 replays against 4 of 15 without
+the attach, with no goal the simulator marks as colliding. It is not confirmed across seeds. The
+full write-up with every experiment is a local dev note (`curobo-summary.md`, not in git).
