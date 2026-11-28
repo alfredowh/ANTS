@@ -81,4 +81,4 @@ Only 5 and 6 are clean, and with the plate-scaled tolerance only 5 and 6 are cle
 `ANTS_CARVE_MARGIN_M=0.0` (1 cm), `franka_attach.yml`, and the held bowl attached in the
 `panda_hand` frame. On acceptance seeds 51 to 53 it solves 9 of 15 replays against 4 of 15 without
 the attach, with no goal the simulator marks as colliding. It is not confirmed across seeds. The
-full write-up with every experiment is a local dev note (`curobo-summary.md`, not in git).
+full write-up with every experiment: [`docs/synthesizer/curobo-results.md`](../../docs/synthesizer/curobo-results.md).
