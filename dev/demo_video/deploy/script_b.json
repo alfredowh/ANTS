@@ -1,0 +1,154 @@
+{
+ "title": "ANTS Deployment Phase (version B: inside ANTS Studio)",
+ "target_s": 180,
+ "voice": "Chatterbox default voice (no reference clip)",
+ "versions": [
+  "with audio: voice + music + sound effects",
+  "without audio: silent, captions only"
+ ],
+ "acts": {
+  "open": "Open",
+  "tree": "Behavior trees",
+  "twin": "Rehearse in a twin",
+  "recover": "Autonomous recovery",
+  "close": "Gate and close"
+ },
+ "grip": "All bowl footage uses grip D with its start pose (commit 72be4e4): the hand is turned for the grasp before the reach.",
+ "scenes": [
+  {
+   "id": "a01-mission",
+   "act": "open",
+   "kind": "card",
+   "caption": "Adversarial Agentic Task Synthesis",
+   "claim": "Making agentic physical AI production-ready",
+   "transcript": "Making agentic physical AI production-ready.",
+   "duration": null,
+   "footage": "",
+   "view": "",
+   "flow": null
+  },
+  {
+   "id": "b02-handover",
+   "act": "open",
+   "kind": "screen",
+   "caption": "Part one ended with a deployed skill",
+   "claim": "Part one ended with a deployed skill",
+   "transcript": "Part one ended here: one video became a tested skill, exported for deployment. Part two starts where that skill goes to work.",
+   "duration": null,
+   "footage": "",
+   "view": "",
+   "flow": null
+  },
+  {
+   "id": "d03-problem",
+   "act": "open",
+   "duration": 13,
+   "kind": "problem",
+   "claim": "built",
+   "footage": "needs",
+   "view": "Problem motion scene: three failure clips from the G1 cell",
+   "caption": "Production breaks what tests miss",
+   "transcript": "In production, things happen that no test covered. A bowl slips. A box is left on the plate. A bowl lands upside down. And every stop costs time on the line.",
+   "flow": "Three short close-up clips (grip D): slip (F02), box on plate (F26), bowl upside down (F25)\nRed failure tag on each",
+   "source": "grip-D runs: F02 slip (new run), F26 042950, F25 042350"
+  },
+  {
+   "id": "b04-prompt",
+   "act": "tree",
+   "kind": "screen",
+   "caption": "Describe the job, set up the cell",
+   "claim": "Describe the job, set up the cell",
+   "transcript": "In ANTS Studio, deployment starts from that skill. Describe the job, and the cell settings pop up, filled in from the prompt: two workstations, the start pose, the grip. For this run, we leave a box on the plate.",
+   "duration": null,
+   "footage": "",
+   "view": "",
+   "flow": null
+  },
+  {
+   "id": "b05-run",
+   "act": "tree",
+   "kind": "jobflow",
+   "caption": "One behavior tree, two workstations",
+   "claim": "One behavior tree for both workstations",
+   "transcript": "The studio builds one behavior tree for both workstations. The robot places the bowl, walks to the second station and packs the order.",
+   "duration": null,
+   "footage": "",
+   "view": "",
+   "flow": null
+  },
+  {
+   "id": "a05-kinds",
+   "act": "tree",
+   "kind": "kinds",
+   "caption": "Code or VLA, as main or recovery policy",
+   "claim": "Code or VLA, as main or recovery policy",
+   "transcript": "Every node runs a policy, and that policy can be a code program or a VLA. The same two kinds also work as recovery policies. The node does not care which: the check after it stays the same.",
+   "duration": null,
+   "footage": "",
+   "view": "",
+   "flow": null
+  },
+  {
+   "id": "b07-recover",
+   "act": "twin",
+   "kind": "screen",
+   "caption": "Box on the plate: autonomous recovery, rehearsed first",
+   "claim": "Box on the plate: autonomous recovery, rehearsed first",
+   "transcript": "Now a failure no branch covers: a box was left on the plate. The tree's own recoveries are rehearsed in the digital twin, fail there, and never touch the scene. So the robot asks for help, and we choose autonomous recovery. The generator writes a recovery from the camera image and the twin's estimate. Each attempt shows its plan, its code and the twin's verdict. This one works in the twin, so only now does the robot move.",
+   "duration": null,
+   "footage": "",
+   "view": "",
+   "flow": null
+  },
+  {
+   "id": "b10-newtree",
+   "act": "recover",
+   "kind": "screen",
+   "caption": "A new tree version, or place it by hand",
+   "claim": "A new tree version, or place it by hand",
+   "transcript": "Autonomous recovery leaves a new version of the behavior tree, with the recovery in place. A person can also drag a saved recovery into the main policy's tree by hand. Either way, the gate decides whether it stays.",
+   "duration": null,
+   "footage": "",
+   "view": "",
+   "flow": null
+  },
+  {
+   "id": "b09-continue",
+   "act": "recover",
+   "kind": "jobflow",
+   "caption": "The updated tree handles the box on its own",
+   "claim": "The updated tree handles the box on its own",
+   "transcript": "Now the same box on the plate, with the updated tree. Nobody is asked: the saved recovery is rehearsed in the twin, moves the box aside and places the bowl.",
+   "duration": null,
+   "footage": "",
+   "view": "",
+   "flow": null
+  },
+  {
+   "id": "d12-gate",
+   "act": "close",
+   "duration": 14,
+   "kind": "screen",
+   "claim": "built",
+   "footage": "needs",
+   "view": "Studio catalog card: gate run saved_clear_plate",
+   "caption": "Kept only if nothing gets worse",
+   "transcript": "Every new recovery passes the same gate as in development. No failure case may get worse, and at least one must get better. Only then is it saved as a skill that any tree can reuse.",
+   "flow": "Catalog table: rows F01-F26, columns tree v2 / v2 + clear_plate\nF26: escalated -> recovered (green)\nBadge: clear_plate admitted",
+   "source": "data/g1_studio/catalog/saved_clear_plate (48 runs, no tokens): F26 escalated -> recovered, clear_plate admitted",
+   "notes": "The gate table comes from the catalog run saved_clear_plate (no video). Reuse on screen: 043248 (tree v3, grip D, saved recovery reused, no model call)."
+  },
+  {
+   "id": "d14-close",
+   "act": "close",
+   "duration": 6,
+   "kind": "card",
+   "claim": "built",
+   "footage": "ready",
+   "view": "Close card (same as v17)",
+   "caption": "Show once. Break smart. Recover safely.",
+   "transcript": "ants. Show once. Break smart. Recover safely.",
+   "flow": "Close card, same animation as the development film"
+  }
+ ]
+}

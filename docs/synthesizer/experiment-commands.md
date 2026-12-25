@@ -377,6 +377,30 @@ ANTS repo root && uv run python dev/demo_video/record_console.py \
     <takes> 'prompt deploy'
 ```
 
+## skillwatch: runtime monitor for the deployment phase
+
+Can a monitor fitted only on successful runs flag failed runs early, with few false alarms? Details: `../graft/docs/skillwatch.md`.
+
+**skillwatch: list programs and labels per seed**
+
+```bash
+cd ../graft && uv run skillwatch runs \
+    --runs ../ANTS/data/runs \
+    --top 15
+```
+
+**skillwatch: fit on dev seeds, measure detection on test seeds**
+
+```bash
+cd ../graft && uv run skillwatch evaluate \
+    --runs ../ANTS/data/runs \
+    --out ../ANTS/data/skillwatch/eval02 \
+    --programs 212c9c8ae776,6092a216e652,5ac3b80d432f \
+    --test-seeds 52,54,56,58 \
+    --alpha 0.05 \
+    --min-successes 20
+```
+
 ## Humanoid simulator setup (DexMimicGen, GR1 with hands)
 
 Does a LIBERO-like MuJoCo humanoid with dexterous hands run here, and can a hurobo hand demo drive it? Details: `docs/architecture.md`.
@@ -409,37 +433,37 @@ Does a pretrained humanoid walking policy run here in plain MuJoCo, and how well
 **Install Unitree's G1 walking policy and a MuJoCo venv**
 
 ```bash
-ANTS repo root && mkdir -p sims && cd sims && git clone --depth 1 https://github.com/unitreerobotics/unitree_rl_gym.git && uv venv --python 3.10 .venv-g1 && VIRTUAL_ENV=$PWD/.venv-g1 uv pip install --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple "torch==2.5.1" "mujoco==3.3.0" pyyaml numpy imageio imageio-ffmpeg mink daqp
+ANTS repo root && git clone --recursive https://github.com/alfredowh/graft ../graft && cd ../graft && uv sync && uv run python -m graft.assets fetch
 ```
 
 **G1 walking check: pretrained motion.pt in MuJoCo, headless**
 
 ```bash
-ANTS repo root && MUJOCO_GL=egl sims/.venv-g1/bin/python tools/g1_walk_mujoco.py \
+graft repo root (../graft) && MUJOCO_GL=egl uv run python scripts/g1_walk_mujoco.py \
     --out data/g1_walk/check01
 ```
 
 **G1 walks station A to station B (deterministic gait, no learning)**
 
 ```bash
-ANTS repo root && MUJOCO_GL=egl sims/.venv-g1/bin/python tools/g1_stations.py \
+graft repo root (../graft) && MUJOCO_GL=egl uv run python src/graft/stations.py \
     --out data/g1_stations/walk02
 ```
 
 ## G1 humanoid showcase: SmolVLA from human videos, behavior tree, scene2twin recovery, monitor
 
-Can one sim cover walk + manipulate with code and VLA skills in a behavior tree, recover from failures via a camera twin, and be monitored at deployment? Details: `docs/humanoid/g1-cell.md`.
+Can one sim cover walk + manipulate with code and VLA skills in a behavior tree, recover from failures via a camera twin, and be monitored at deployment? Details: `../graft/docs/g1-cell.md`.
 
 **Install the G1 + SmolVLA venv (LeRobot 0.4.4)**
 
 ```bash
-ANTS repo root && cd sims && uv venv --python 3.10 .venv-lerobot && VIRTUAL_ENV=$PWD/.venv-lerobot uv pip install "lerobot[smolvla]" "mujoco==3.3.0" mink daqp imageio imageio-ffmpeg py_trees
+ANTS repo root && cd ../graft && uv sync --group vla
 ```
 
 **Collect G1 bowl-to-plate episodes (human-demo retargeting, code policy, recovery)**
 
 ```bash
-ANTS repo root && MUJOCO_GL=egl sims/.venv-lerobot/bin/python -m tools.g1.collect \
+graft repo root (../graft) && MUJOCO_GL=egl uv run python -m graft.collect \
     --expert human \
     --clips data/hurobo_e1/demos_marker_0.06 \
     --seeds 0-19 \
@@ -449,20 +473,61 @@ ANTS repo root && MUJOCO_GL=egl sims/.venv-lerobot/bin/python -m tools.g1.collec
 
 ## G1 Cell Studio: graphical behavior-tree design and live runs
 
-Can a person define task, environment and monitor, compose code/VLA main policies with recoveries and parameterised conditions as blocks, and watch the tree run live? Can the same page build scenes (object placement, obstacles) and inject faults, scheduled or live? Which failure modes does each tree version handle (FMEA-style failure-case catalog)? Can one cell hold two workstations with different tasks (bowl to plate, order picking into a tray, drawer loading) that the user picks in the studio? Details: `docs/humanoid/g1-cell.md`.
+Can a person define task, environment and monitor, compose code/VLA main policies with recoveries and parameterised conditions as blocks, and watch the tree run live? Can the same page build scenes (object placement, obstacles) and inject faults, scheduled or live? Which failure modes does each tree version handle (FMEA-style failure-case catalog)? Can one cell hold two workstations with different tasks (bowl to plate, order picking into a tray, drawer loading) that the user picks in the studio? Details: `../graft/docs/g1-cell.md`.
 
 **G1 Cell Studio: task, environment, monitor, drag-and-drop behavior tree, live run**
 
 ```bash
-ANTS repo root && MUJOCO_GL=egl sims/.venv-lerobot/bin/python -m tools.g1.cell_studio \
+graft repo root (../graft) && MUJOCO_GL=egl uv run python -m graft.cell_studio \
     --port 8800
 ```
 
 **Run a studio behavior-tree spec headless (same runtime as the studio)**
 
 ```bash
-ANTS repo root && MUJOCO_GL=egl sims/.venv-lerobot/bin/python -m tools.g1.bt_spec \
+graft repo root (../graft) && MUJOCO_GL=egl uv run python -m graft.bt_spec \
     --template deliver_code \
     --seed 1000 \
     --out data/g1_studio/cli
+```
+
+## Deployment film (part two): behavior trees, twin rehearsal, autonomous recovery
+
+Can we show the deployment phase (behavior trees on two workstations, rehearsal in a digital twin, generator-written recovery, gate) in the same style as the development film? Details: `dev/demo_video/deploy/script.json`.
+
+**Deployment film: script page (artifact)**
+
+```bash
+ANTS repo root && uv run python dev/demo_video/deploy/script_page.py \
+    --out '<scratch>/deploy_script.html'
+```
+
+**Deployment film: record G1 studio takes (replay only)**
+
+```bash
+ANTS repo root && nice -n 19 taskset -c 20-23 uv run python dev/demo_video/record_g1.py \
+    <takes> 'tree stations leaves f26 f26saved f25 catalog library' \
+    --slip-run 20261124-043640_bowl_cell_twin_v3_F02_s1000
+```
+
+## G1 residual RL on a frozen SmolVLA (humanoid PoC, step 1)
+
+Can a small bounded RL residual on the hand position improve the frozen SmolVLA on the G1 bowl-to-plate task in simulation? Details: `../graft/dev/rl/run.py`.
+
+**G1 residual RL: collect code-program demonstrations with grip D**
+
+```bash
+graft repo root (../graft) && MUJOCO_GL=egl uv run python -m dev.rl.collect_grip \
+    --seeds 0-299 \
+    --out data/g1_rl/gripd/demos
+```
+
+**Convert G1 episodes to a LeRobot dataset (sharded, then merged)**
+
+```bash
+graft repo root (../graft) && MUJOCO_GL=egl uv run python -m graft.to_lerobot \
+    --raw data/g1_vla/train_human \
+    --out data/g1_vla/lerobot_shards/s0 \
+    --repo-id local/g1_bowl_plate_tcp_0 \
+    --shard 0/6
 ```

@@ -1,5 +1,5 @@
 import React from "react";
-import {AbsoluteFill, Audio, Easing, interpolate, Sequence, spring, staticFile, useCurrentFrame, useVideoConfig} from "remotion";
+import {AbsoluteFill, Audio, Easing, interpolate, OffthreadVideo, Sequence, spring, staticFile, useCurrentFrame, useVideoConfig} from "remotion";
 import {BLUE, FONT, GREEN, INK, MUTED, RED} from "../scenes/common";
 
 const clamp = {extrapolateLeft: "clamp", extrapolateRight: "clamp"} as const;
@@ -274,6 +274,164 @@ export const FlowScene: React.FC<{flow: Flow; duration: number}> = ({flow, durat
           </div>
         );
       })}
+    </AbsoluteFill>
+  );
+};
+
+/* ---------- 4. template prompt generator: a new template per task, filled with DemoSpec robot data ---------- */
+type Slot = {name: string; value: string};
+type Part = string | Slot;
+// Ketchup values: medians over LIBERO's 50 demos (data/demospecs/libero_ketchup_basket.json, tools/libero_demospec.py)
+const TEMPLATE_A: Part[][] = [
+  ["Grasp the ketchup ", {name: "grasp_offset", value: "4.3 cm"}, " from its centre."],
+  ["Lift it ", {name: "lift_height", value: "18 cm"}, "."],
+  ["Release it ", {name: "release_height", value: "11 cm"}, " above the basket."],
+];
+const MORE = [
+  {task: "put the white mug on the plate", clip: "assets/newtask_LIVING_ROOM_SCENE6_put_the_white_mug_on_the_plate.mp4",
+    lines: [["Set the mug ", {name: "place_offset", value: ""}, " on the plate."]] as Part[][]},
+  {task: "put the wine bottle on top of the cabinet", clip: "assets/newtask_put_the_wine_bottle_on_top_of_the_cabinet.mp4",
+    lines: [["Lift the bottle ", {name: "clearance", value: ""}, " over the cabinet."]] as Part[][]},
+];
+
+const TemplateLines: React.FC<{lines: Part[][]; typed: number; fill: number; t0: number; size?: number}> = ({lines, typed, fill, t0, size = 36}) => {
+  const frame = useCurrentFrame();
+  const {fps} = useVideoConfig();
+  const total = lines.flat().filter((x) => typeof x !== "string").length;
+  let k = -1;
+  return (
+    <>
+      {lines.map((line, li) => (
+        <div key={li} style={{font: `500 ${size}px ${FONT}`, color: INK, lineHeight: `${size * 2.05}px`, display: "flex", flexWrap: size < 36 ? "nowrap" : "wrap", alignItems: "center",
+          opacity: interpolate(typed * lines.length, [li, li + 0.4], [0, 1], clamp)}}>
+          {line.map((part, pi) => {
+            if (typeof part === "string") return <span key={pi} style={{whiteSpace: "pre"}}>{part}</span>;
+            k++;
+            const flip = fill > 0 && part.value ? spring({frame: frame - Math.round((t0 + k * 0.25) * fps), fps, config: {damping: 200}}) : 0;
+            const filled = flip > 0.5;
+            return (
+              <span key={pi} style={{display: "inline-block", margin: "0 4px", padding: "0 14px", borderRadius: 12, textAlign: "center",
+                border: `3px ${filled ? "solid" : "dashed"} ${filled ? GREEN : BLUE}`, background: filled ? "#e9f7ef" : "#fff",
+                color: filled ? INK : BLUE, font: filled ? `700 ${size}px ${FONT}` : `600 ${Math.round(size * 0.84)}px ${FONT}`,
+                transform: `scaleY(${part.value && fill > 0 ? Math.abs(1 - 2 * Math.min(1, flip)) : 1})`}}>
+                {filled ? part.value : `{${part.name}}`}
+              </span>
+            );
+          })}
+        </div>
+      ))}
+      <span style={{display: "none"}}>{total}</span>
+    </>
+  );
+};
+
+export const AuthorScene: React.FC<{duration: number}> = ({duration}) => {
+  const frame = useCurrentFrame();
+  const {fps} = useVideoConfig();
+  const t = frame / fps;
+  const pop = (at: number) => spring({frame: frame - Math.round(at * fps), fps, config: {damping: 200}});
+  const fade = (a: number, b: number) => interpolate(t, [a, b], [0, 1], clamp);
+  const GEN_AT = 5.3, TYPE = [8.3, 10.2], FILL = 10.5, MORE_AT = Math.min(12.4, duration - 2.1);
+  const box = (x: number, y: number, w: number, h: number, color: string, p: number, dashed = false): React.CSSProperties => ({
+    position: "absolute", left: x, top: y, width: w, height: h, borderRadius: 22, background: "#fff",
+    border: `4px ${dashed ? "dashed" : "solid"} ${color}`, boxShadow: `0 8px 24px ${color}1f`, opacity: p,
+    transform: `scale(${0.85 + 0.15 * p})`, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 4,
+  });
+  const TASK = {x: 70, y: 200, w: 380, h: 160}, VID = {x: 60, y: 395, w: 320, h: 240};
+  const GEN = {x: 520, y: 215, w: 340, h: 190}, DS = {x: 520, y: 590, w: 340, h: 150};
+  const CARD = {x: 960, y: 215, w: 880};
+  const edges: {d: string; at: number; c?: string}[] = [
+    {d: `M ${TASK.x + TASK.w} ${TASK.y + 65} L ${GEN.x - 8} ${TASK.y + 65}`, at: GEN_AT},
+    {d: `M ${VID.x + VID.w} 515 H 430 Q 450 515 450 495 V 385 Q 450 365 470 365 H ${GEN.x - 8}`, at: GEN_AT + 0.2},
+    {d: `M ${VID.x + VID.w} 515 H 430 Q 450 515 450 535 V 645 Q 450 665 470 665 H ${DS.x - 8}`, at: 2.0},
+    {d: `M ${GEN.x + GEN.w + 8} ${GEN.y + 95} L ${CARD.x - 10} ${GEN.y + 95}`, at: TYPE[0] - 0.6},
+    {d: `M ${DS.x + DS.w + 8} 665 H 890 Q 910 665 910 645 V 400 Q 910 380 930 380 H ${CARD.x - 10}`, at: FILL - 0.6, c: GREEN},
+  ];
+  const more = pop(MORE_AT);
+  return (
+    <AbsoluteFill style={{background: "#fff", fontFamily: FONT}}>
+      <div style={{position: "absolute", left: 0, right: 0, top: 80, textAlign: "center", font: `700 52px ${FONT}`, color: INK, opacity: fade(0, 0.45)}}>
+        New task, new robot: the loop starts again
+      </div>
+      <svg width={1920} height={1080} style={{position: "absolute"}}>
+        <defs>
+          <marker id="arrA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M0 0L10 5L0 10z" fill={MUTED} />
+          </marker>
+          <marker id="arrG" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M0 0L10 5L0 10z" fill={GREEN} />
+          </marker>
+        </defs>
+        {edges.map((e, i) => {
+          const p = interpolate(t, [e.at, e.at + 0.7], [0, 1], {...clamp, easing: ease});
+          return <path key={i} d={e.d} fill="none" stroke={e.c ?? GREY} strokeWidth={5} pathLength={1}
+            strokeDasharray={1} strokeDashoffset={1 - p} opacity={e.c ? 1 - fade(MORE_AT - 0.3, MORE_AT) : 1}
+            markerEnd={p > 0.97 ? (e.c ? "url(#arrG)" : "url(#arrA)") : undefined} />;
+        })}
+      </svg>
+      <div style={box(TASK.x, TASK.y, TASK.w, TASK.h, INK, pop(0.4))}>
+        <Icon name="text" size={38} color={INK} />
+        <div style={{font: `700 30px ${FONT}`, color: INK}}>New task</div>
+        <div style={{font: `500 23px ${FONT}`, color: MUTED, textAlign: "center", padding: "0 16px", lineHeight: 1.25}}>"pick up the ketchup and<br />place it in the basket"</div>
+      </div>
+      <div style={{...box(VID.x, VID.y, VID.w, VID.h, INK, pop(1.0)), overflow: "hidden", justifyContent: "flex-start", gap: 0, background: "#000"}}>
+        <Sequence from={Math.round(1.0 * fps)} layout="none">
+          <OffthreadVideo src={staticFile("assets/newtask_pick_up_the_ketchup_and_place_it_in_the_basket.mp4")} muted
+            style={{width: "100%", height: "100%", objectFit: "cover"}} />
+        </Sequence>
+        <div style={{position: "absolute", left: 10, top: 10, background: "rgba(0,0,0,0.6)", color: "#fff", font: `600 20px ${FONT}`,
+          padding: "4px 12px", borderRadius: 8}}>Demonstration (LIBERO)</div>
+      </div>
+      <div style={box(DS.x, DS.y, DS.w, DS.h, INK, pop(2.4))}>
+        <Icon name="cube" size={40} color={INK} />
+        <div style={{font: `700 32px ${FONT}`, color: INK}}>DemoSpec</div>
+        <div style={{font: `500 22px ${FONT}`, color: MUTED}}>robot data from the demo</div>
+      </div>
+      <div style={box(GEN.x, GEN.y, GEN.w, GEN.h, INK, pop(GEN_AT))}>
+        <Icon name="doc" size={42} color={BLUE} />
+        <div style={{font: `700 31px ${FONT}`, color: INK, textAlign: "center", lineHeight: 1.15}}>Template prompt<br />generator</div>
+        <div style={{font: `600 23px ${FONT}`, color: BLUE}}>Muse Spark</div>
+      </div>
+      <div style={{position: "absolute", left: GEN.x, top: GEN.y + GEN.h + 14, width: GEN.w, textAlign: "center", font: `600 22px ${FONT}`,
+        color: MUTED, opacity: fade(GEN_AT + 0.6, GEN_AT + 1.1)}}>no hand-written prompt</div>
+      <div style={{position: "absolute", left: CARD.x, top: CARD.y, width: CARD.w, padding: "28px 36px 30px", borderRadius: 24, background: "#f6f9fe",
+        border: `4px dashed ${BLUE}`, opacity: pop(TYPE[0] - 0.2) * (1 - 0.6 * more), boxShadow: "0 18px 50px rgba(0,100,224,0.12)",
+        transform: `translateY(${(1 - pop(TYPE[0] - 0.2)) * 30 - more * 50}px) scale(${1 - 0.06 * more})`}}>
+        <div style={{font: `700 24px ${FONT}`, color: BLUE, letterSpacing: "0.05em", marginBottom: 14}}>NEW PROMPT TEMPLATE · KETCHUP IN BASKET</div>
+        <TemplateLines lines={TEMPLATE_A} typed={fade(TYPE[0], TYPE[1])} fill={t >= FILL ? 1 : 0} t0={FILL} />
+        <div style={{marginTop: 12, font: `600 24px ${FONT}`, color: GREEN, opacity: fade(FILL, FILL + 0.4)}}>Filled with robot data from DemoSpec</div>
+      </div>
+      {MORE.map((m, i) => {
+        const p = pop(MORE_AT + i * 0.45);
+        return (
+          <div key={m.task} style={{position: "absolute", left: CARD.x + 10, top: CARD.y + 150 + i * 215, width: CARD.w - 60, display: "flex",
+            gap: 22, alignItems: "center", padding: 18, borderRadius: 22, background: "#fff", border: `4px dashed ${BLUE}`, opacity: p,
+            transform: `translateY(${(1 - p) * 60}px)`, boxShadow: "0 20px 50px rgba(0,100,224,0.16)"}}>
+            <div style={{width: 200, height: 150, borderRadius: 12, overflow: "hidden", background: "#000", flexShrink: 0}}>
+              <Sequence from={Math.round((MORE_AT + i * 0.45) * fps)} layout="none">
+                <OffthreadVideo src={staticFile(m.clip)} muted style={{width: "100%", height: "100%", objectFit: "cover"}} />
+              </Sequence>
+            </div>
+            <div>
+              <div style={{font: `700 22px ${FONT}`, color: BLUE, letterSpacing: "0.04em"}}>NEW TASK · NEW TEMPLATE</div>
+              <div style={{font: `600 26px ${FONT}`, color: INK, margin: "4px 0"}}>"{m.task}"</div>
+              <TemplateLines lines={m.lines} typed={1} fill={0} t0={0} size={28} />
+            </div>
+          </div>
+        );
+      })}
+      <div style={{position: "absolute", left: 0, right: 0, top: 880, display: "flex", justifyContent: "center", gap: 26, alignItems: "center",
+        opacity: fade(FILL + 0.9, FILL + 1.4)}}>
+        {[["doc", "Filled prompt", "", GREEN], ["code", "Synthesizer", "Muse Wonder", BLUE], ["bolt", "Adversary", "hardens it", RED], ["rocket", "Deploy", "", INK]].map(([ic, l, s, c], i) => (
+          <React.Fragment key={l}>
+            {i > 0 && <div style={{font: `700 40px ${FONT}`, color: MUTED}}>→</div>}
+            <div style={{display: "flex", alignItems: "center", gap: 14, border: `3px solid ${c}`, borderRadius: 18, padding: "12px 24px", background: "#fff"}}>
+              <Icon name={ic} size={34} color={c} />
+              <div><div style={{font: `700 28px ${FONT}`, color: INK}}>{l}</div>{s && <div style={{font: `500 20px ${FONT}`, color: MUTED}}>{s}</div>}</div>
+            </div>
+          </React.Fragment>
+        ))}
+      </div>
     </AbsoluteFill>
   );
 };

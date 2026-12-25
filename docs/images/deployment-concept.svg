@@ -23,7 +23,7 @@
   <text x="952" y="182" text-anchor="middle" class="title">Robot execution</text><text x="952" y="213" text-anchor="middle" class="small">Observe outcome</text>
   <rect x="1162" y="147" width="196" height="111" rx="6" class="box"/>
   <text x="1260" y="182" text-anchor="middle" class="title">Failure evidence</text><text x="1260" y="213" text-anchor="middle" class="small">Logs · Scene · Task</text>
-  <path d="M282 202H372M742 202H832M1072 202H1162" class="edge"/>
+  <path d="M282 202H372" class="edge"/><path d="M742 202H832" class="edge"/><path d="M1072 202H1162" class="edge"/>
   <text x="1117" y="190" text-anchor="middle" class="label">on failure</text>
 
   <rect x="22" y="354" width="1356" height="460" rx="8" fill="#fff" stroke="#a8b7c3" stroke-dasharray="6 5"/>
@@ -50,7 +50,7 @@
 
   <rect x="42" y="632" width="530" height="105" rx="6" class="gate"/>
   <text x="307" y="666" text-anchor="middle" class="title">Replay &amp; regression checks</text><text x="307" y="694" text-anchor="middle" class="small">Old acceptance cases + reproduced failure + new tests</text><text x="307" y="719" text-anchor="middle" class="small">Retain current release if validation fails</text>
-  <path d="M307 538V632M680 684H572" class="edge"/>
+  <path d="M307 538V632" class="edge"/><path d="M680 684H572" class="edge"/>
   <text x="319" y="591" class="label">direct validation</text>
 
   <rect x="1108" y="632" width="250" height="105" rx="6" fill="#fbeef5" stroke="#bd7d9d" stroke-dasharray="6 5"/>

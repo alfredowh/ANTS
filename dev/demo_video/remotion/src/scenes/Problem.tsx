@@ -4,11 +4,12 @@ import {BLUE, FONT, GREEN, INK, Logo, MUTED, RED} from "./common";
 
 /** Beat start/end in seconds. Re-time these to the narration; everything else follows. */
 export const BEATS = {
-  context: [0, 6], // VLM lacks physical context
-  coverage: [6, 11], // tests never cover production
-  synth: [11, 17], // human video + scene -> Synthesizer
-  adversary: [17, 22], // crosshair finds the red dots -> Adversary
-  title: [22, 27], // both join around the logo
+  // timed to the voice line (scene-relative s; voice starts at 0.3 s), measured from the TTS sentences
+  context: [0, 7.6], // "...lack physical context: where to grasp, how high to lift."
+  coverage: [7.6, 13.8], // "And no test covers every case..." + "ants solves both." + pause
+  synth: [13.8, 17.8], // "One human video and the scene become the prompt..."
+  adversary: [17.8, 21.2], // "Targeted failure search finds where the policy breaks."
+  title: [21.2, 28.4], // "We call them the synthesizer and the adversary. Together, ..."
 } as const;
 export const PROBLEM_SECONDS = BEATS.title[1];
 

@@ -42,13 +42,13 @@ SCENES: list[dict] = [
     {"id": "v04-prompt", "kind": "screen", "clip": "prompt", "tone": "calm",
      "segs": [[3.8, 14.5], [17.0, 24.0]],
      "cam": [["wide", 1.0], ["typed_task", 1.8], ["clip_chip", 1.8], ["settings_dialog", 1.5], ["setting_5", 1.9]]},
-    {"id": "v05-flow", "kind": "screen", "clip": "run", "tone": "calm", "segs": [[15.0, 28.0]],
+    {"id": "v05-flow", "kind": "screen", "clip": "run_notip", "tone": "calm", "segs": [[15.0, 28.0]],
      "cam": [["flow_start", 1.35], ["demo_extraction", 1.6]], "pip": DEMO_PANEL},
     {"id": "v06-demo", "kind": "demo", "tone": "calm", "min": 12},
-    {"id": "v07-generate", "kind": "screen", "clip": "run", "tone": "calm", "segs": [[33.0, 45.0]],
+    {"id": "v07-generate", "kind": "screen", "clip": "run_notip", "tone": "calm", "segs": [[33.0, 45.0]],
      "cam": [["program_generator", 1.6]], "pip": DEMO_PANEL},
     {"id": "v08-repair", "kind": "screen", "clip": "repair_long", "tone": "calm",
-     "segs": [[8.0, 30.0], [52.5, 66.0]], "claim": {"text": "4 repairs. Task succeeds.", "from_end": 3.2},
+     "segs": [[8.0, 30.0], [52.5, 66.0]],
      "cam": [["a0_result", 2.2], ["a1_why", 1.8], ["a1_diff_body", 1.8], ["a4_result", 2.4], ["a4_rollout", 1.9]]},
     {"id": "v09-rollout", "kind": "screen", "clip": "run", "tone": "calm", "segs": [[50.0, 64.0]],
      "cam": [["live_rollout", 1.7]], "pip": DEMO_PANEL,
@@ -67,7 +67,8 @@ SCENES: list[dict] = [
     {"id": "v14-deploy", "kind": "screen", "clip": "deploy", "tone": "calm", "segs": [[3.5, 15.0]],
      "cam": [["typed_deploy", 1.8], ["deploy_reply", 1.8]], "banner": "Export the policy for deployment"},
     {"id": "v15-deployconcept", "kind": "flow", "flow": "deploy", "tone": "calm", "min": 11},
-    {"id": "v16-newtask", "kind": "flow", "flow": "newtask", "tone": "calm", "min": 10},
+    {"id": "v16-newtask", "kind": "author", "tone": "calm", "min": 10,
+     "voice_file": "film/voice/v16-newtask-v2.wav"},
     {"id": "v17-close", "kind": "card", "card": "close", "tone": "warm", "min": 5},
 ]  # fmt: skip
 
@@ -119,7 +120,7 @@ def build() -> None:
         dur = math.ceil(dur / STEP - 1e-6) * STEP  # land every cut on the beat grid
         scenes.append({**s, "start": round(t, 3), "duration": round(dur, 3),
                        "caption": plan[s["id"]].get("caption", ""),
-                       "voice": v["file"] if v else None})  # fmt: skip
+                       "voice": s.get("voice_file") or (v["file"] if v else None)})  # fmt: skip
         t += dur
     out = REPO / "dev" / "demo_video" / "remotion" / "public" / "film"
     out.mkdir(parents=True, exist_ok=True)

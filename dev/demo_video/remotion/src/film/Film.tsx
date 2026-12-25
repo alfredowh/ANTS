@@ -6,7 +6,8 @@ import {
 import {BLUE, FONT, INK, Logo, MUTED, RED} from "../scenes/common";
 import {Problem} from "../scenes/Problem";
 import {TitleCard} from "../scenes/TitleCard";
-import {FLOWS, FlowScene, LoopScene, ResultScene} from "./Motion";
+import {AuthorScene, FLOWS, FlowScene, LoopScene, ResultScene} from "./Motion";
+import {CodeOverlay, DeployCard, GateScene, GridScene, JobStep, JobTreeScene, JobFlowScene, TreeCam, MissionCard, PolicyKindsScene, RehearseScene, RobotScene, StillsScene} from "./Deploy";
 
 type Box = {x: number; y: number; width: number; height: number};
 type Ev = {name: string; kind: string; t: number; box?: Box};
@@ -16,6 +17,7 @@ export type Scene = {
   clip?: string; segs?: number[][]; rate?: number;
   insert?: {at: number; dur: number; per: number; clips: [string, string][]}; claim?: {text: string; from_end: number}; cam?: [string, number][]; pip?: Box; clicks?: string[];
   timeline?: {width: number; height: number; events: Ev[]};
+  stills?: [string, string][]; job?: {src: string; steps: JobStep[]}; jobdone?: boolean; tree?: TreeCam; code?: {text: string; title: string; at: number; dur: number};
 };
 export type FilmData = {fps: number; width: number; height: number; duration: number; scenes: Scene[]; music?: string};
 
@@ -25,11 +27,13 @@ const clamp = {extrapolateLeft: "clamp", extrapolateRight: "clamp"} as const;
 const center = (b: Box): [number, number] => [b.x + b.width / 2, b.y + b.height / 2];
 
 /* ---------- screen takes: segments, camera, cursor, overlay of the hand-tracking clip ---------- */
+/** Output time of a source time; a segment [a, b, r] plays at its own rate r, else at `rate`. */
 function outOf(segs: number[][], src: number, rate = 1): number | null {
   let acc = 0;
-  for (const [a, b] of segs) {
-    if (src >= a && src <= b) return (acc + (src - a)) / rate;
-    acc += b - a;
+  for (const [a, b, r] of segs) {
+    const k = r ?? rate;
+    if (src >= a && src <= b) return acc + (src - a) / k;
+    acc += (b - a) / k;
   }
   return null;
 }
@@ -71,16 +75,17 @@ const ScreenScene: React.FC<{s: Scene}> = ({s}) => {
   }
 
   let acc = 0;
-  const parts = segs.map(([a, b], i) => {
-    const from = Math.round((acc / rate) * fps), len = Math.max(1, Math.round(((b - a) / rate) * fps));
-    acc += b - a;
+  const parts = segs.map(([a, b, r], i) => {
+    const k = r ?? rate;
+    const from = Math.round(acc * fps), len = Math.max(1, Math.round(((b - a) / k) * fps));
+    acc += (b - a) / k;
     return (
       <Sequence key={i} from={from} durationInFrames={len} layout="none">
-        <OffthreadVideo src={staticFile(`${s.clip}/raw.mp4`)} startFrom={Math.round(a * fps)} playbackRate={rate} muted style={{position: "absolute", width: W, height: H}} />
+        <OffthreadVideo src={staticFile(`${s.clip}/raw.mp4`)} startFrom={Math.round(a * fps)} playbackRate={k} muted style={{position: "absolute", width: W, height: H}} />
       </Sequence>
     );
   });
-  const footage = acc / rate, lb = segs[segs.length - 1][1];
+  const footage = acc, lb = segs[segs.length - 1][1];
   const holdFrom = Math.round(footage * fps), holdLen = Math.round(s.duration * fps) - holdFrom;
 
   // floating 3D window: tilted and inset when wide, flat and full when zoomed in (readable)
@@ -124,6 +129,7 @@ const ScreenScene: React.FC<{s: Scene}> = ({s}) => {
       </div>
       </div>
       {s.insert && <Insert ins={s.insert} total={s.duration} />}
+      {s.code && <CodeOverlay code={s.code.text} title={s.code.title} at={s.code.at} dur={s.code.dur} />}
       {s.claim && <Claim text={s.claim.text} at={s.duration - s.claim.from_end} />}
       {s.banner && <Banner text={s.banner} />}
     </AbsoluteFill>
@@ -144,7 +150,7 @@ const Insert: React.FC<{ins: NonNullable<Scene["insert"]>; total: number}> = ({i
   const pop = interpolate(local, [0, 0.18], [1.04, 1], clamp);
   const ry = interpolate(t, [ins.at, end], [6, -6]);
   return (
-    <AbsoluteFill style={{opacity: o, backdropFilter: "blur(18px)", background: "rgba(232,239,250,0.55)", alignItems: "center", justifyContent: "center", perspective: 2400}}>
+    <AbsoluteFill style={{opacity: o, background: "rgba(232,239,250,0.88)", alignItems: "center", justifyContent: "center", perspective: 2400}}>
       {ins.clips.length > 1 && ins.clips.map((_, i) => (
         <Sequence key={i} from={Math.round((ins.at + i * ins.per) * fps)} layout="none"><Audio src={staticFile("film/sfx/tick.wav")} volume={0.5} /></Sequence>
       ))}
@@ -247,13 +253,25 @@ const ImageScene: React.FC<{s: Scene}> = ({s}) => {
 
 const SceneView: React.FC<{s: Scene}> = ({s}) => {
   switch (s.kind) {
-    case "card": return <TitleCard line={s.card === "close" ? "Show once. Break smart." : ""} />;
+    case "card":
+      if (s.card === "mission") return <MissionCard />;
+      if (s.card === "deploy" || s.card === "close_deploy") return <DeployCard close={s.card === "close_deploy"} />;
+      return <TitleCard line={s.card === "close" ? "Show once. Break smart." : ""} />;
+    case "stills": return <StillsScene stills={s.stills!} duration={s.duration} />;
+    case "grid": return <GridScene duration={s.duration} />;
+    case "kinds": return <PolicyKindsScene duration={s.duration} />;
+    case "rehearse": return <RehearseScene duration={s.duration} />;
+    case "jobtree": return <JobTreeScene src={s.job!.src} steps={s.job!.steps} tree={s.tree!} duration={s.duration} />;
+    case "jobflow": return <JobFlowScene src={s.job!.src} steps={s.job!.steps} tree={s.tree!} duration={s.duration} jobDone={s.jobdone ?? true} />;
+    case "robot": return <RobotScene src={s.job!.src} steps={s.job!.steps} duration={s.duration} />;
+    case "gate": return <GateScene duration={s.duration} />;
     case "problem": return <Problem />;
     case "chips": return <ChipsScene s={s} />;
     case "demo": return <DemoScene s={s} />;
     case "image": return <ImageScene s={s} />;
     case "loop": return <LoopScene duration={s.duration} />;
     case "result": return <ResultScene duration={s.duration} />;
+    case "author": return <AuthorScene duration={s.duration} />;
     case "flow": return <FlowScene flow={FLOWS[s.flow!]} duration={s.duration} />;
     default: return <ScreenScene s={s} />;
   }
